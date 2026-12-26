@@ -1,8 +1,11 @@
 // ==========================================================
-// ProPredict — Multi-Sport Probability Intelligence Dashboard
-// SPLIT BUILD — /public/js/picks.js
-// PURPOSE: Load + normalize + render top picks (protected)
-// FIXED: Deduplicated accumulator, best pick per match, real odds
+// ProPredict — Football picks (real engine data only)
+// Every match shows its real kickoff date + UK / US / Nigeria
+// times. Click a match to expand market sections: 1X2,
+// Double Chance, Over/Under, BTTS, Team Totals, Half Time.
+// Corners / goal kicks: unavailable on free data, labelled,
+// never invented. Odds are labelled bookmaker vs model-fair.
+// No fake $ stake / potential return anywhere.
 // ==========================================================
 
 const FREE_PICKS_LIMIT = 3;
@@ -13,342 +16,373 @@ function getTodayDate() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function canViewMorePicks() {
-  if (typeof window.ppIsPro === 'function' && window.ppIsPro()) return true;
-  const today = getTodayDate();
-  const usedData = localStorage.getItem(FREE_PICKS_STORAGE_KEY);
-  if (!usedData) return true;
-  try {
-    const parsed = JSON.parse(usedData);
-    if (parsed.date !== today) {
-      localStorage.setItem(FREE_PICKS_STORAGE_KEY, JSON.stringify({ date: today, count: 0 }));
-      return true;
-    }
-    return parsed.count < FREE_PICKS_LIMIT;
-  } catch (e) { return true; }
+function ppEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function calculateImpliedOdds(probPercent) {
-  const p = parseFloat(probPercent);
-  if (!p || p <= 0) return 1.50;
-  return (100 / p).toFixed(2);
+/* Real kickoff date + times. matchDate is the fixture's UTC ISO
+   string from football-data.org — never a made-up date. */
+window.ppFormatKickoff = function ppFormatKickoff(iso) {
+  if (!iso) return { date: 'Date TBC', times: '' };
+  const d = new Date(iso);
+  if (isNaN(d)) return { date: 'Date TBC', times: '' };
+  const fmt = (tz) => new Intl.DateTimeFormat('en-GB',
+    { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz }).format(d);
+  const date = new Intl.DateTimeFormat('en-GB',
+    { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }).format(d);
+  return {
+    date,
+    times: `🇬🇧 UK ${fmt('Europe/London')} · 🇺🇸 US (ET) ${fmt('America/New_York')} · 🇳🇬 Nigeria ${fmt('Africa/Lagos')}`,
+  };
+};
+
+function oddsLabel(pick) {
+  return pick.oddsSource === 'bookmaker' ? 'Bookmaker' : 'Model fair';
 }
 
 // ==========================================================
-// NORMALIZE PICKS
+// NORMALIZE PICKS — keep every market group + real date
 // ==========================================================
-
 window.normalizePicks = function normalizePicks(raw) {
   if (!raw) return [];
-
-  // A REAL bookmaker price only — null when the engine had no live price.
-  // Never invented: value bets are computed exclusively from these.
-  function parseBookOdds(v) {
-    if (v === undefined || v === null || v === '') return null;
-    const n = parseFloat(v);
-    return (!isNaN(n) && n > 1) ? n : null;
-  }
-
-  if (raw.h2h && Array.isArray(raw.h2h)) {
-    return raw.h2h.map(pick => ({
-      matchId: pick.matchId || '',
-      homeTeam: pick.homeTeam || '',
-      awayTeam: pick.awayTeam || '',
-      market: (pick.market || '').replace('Win: ', ''),
-      probability: parseFloat(pick.adjustedProbability || pick.impliedProbability || 0) / 100,
+  const groups = ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time'];
+  const out = [];
+  const push = (pick, group) => {
+    const probPct = parseFloat(pick.adjustedProbability != null
+      ? pick.adjustedProbability : pick.probability);
+    if (!pick.homeTeam || !pick.awayTeam || !(probPct > 0 && probPct < 100)) return;
+    const odds = parseFloat(pick.odds);
+    out.push({
+      matchId: pick.matchId || `${pick.homeTeam}|${pick.awayTeam}|${pick.matchDate || ''}`,
+      homeTeam: pick.homeTeam, awayTeam: pick.awayTeam,
+      matchDate: pick.matchDate || '',
+      competition: pick.competition || '',
+      group: group || pick.group || (String(pick.marketKey||'').startsWith('ht_') ? 'half_time'
+        : String(pick.marketKey||'').includes('_or_') ? 'double_chance'
+        : String(pick.marketKey||'').startsWith('btts') ? 'btts'
+        : /^(home|away)_(over|under)/.test(pick.marketKey||'') ? 'team_totals'
+        : /^(over|under)_/.test(pick.marketKey||'') ? 'totals' : 'h2h'),
+      market: pick.market || '1X2',
+      marketKey: pick.marketKey || '',
+      probability: probPct / 100,
       confidence: pick.confidence || 'Low',
-      odds: pick.odds || calculateImpliedOdds(pick.adjustedProbability || pick.impliedProbability || 33),
-      bookOdds: parseBookOdds(pick.odds)
-    }));
-  }
-
-  if (Array.isArray(raw)) {
-    return raw.map(pick => ({
-      matchId: pick.matchId || pick.match || '',
-      homeTeam: pick.homeTeam || '',
-      awayTeam: pick.awayTeam || '',
-      market: (pick.market || '1X2').replace('Win: ', ''),
-      probability: parseFloat(pick.adjustedProbability || pick.impliedProbability || pick.probability || 0) / 100,
-      confidence: pick.confidence || 'Low',
-      odds: pick.odds || calculateImpliedOdds(pick.adjustedProbability || pick.impliedProbability || pick.probability || 33),
-      bookOdds: parseBookOdds(pick.odds)
-    }));
-  }
-
-  return [];
+      confidenceScore: pick.confidenceScore || null,
+      odds: odds > 1 ? odds : null, // null, never an invented fallback price
+      oddsSource: pick.oddsSource || (pick.fairOdds ? 'model-fair' : 'model-fair'),
+      fairOdds: pick.fairOdds || null,
+      bookOdds: pick.oddsSource === 'bookmaker' && odds > 1 ? odds : null,
+      value: pick.value != null ? pick.value : null,
+      sampleSize: pick.sampleSize != null ? pick.sampleSize : null,
+      expectedHomeGoals: pick.expectedHomeGoals,
+      expectedAwayGoals: pick.expectedAwayGoals,
+      homeForm: pick.homeForm, awayForm: pick.awayForm,
+    });
+  };
+  if (Array.isArray(raw)) { raw.forEach(p => push(p)); return out; }
+  for (const g of groups) if (Array.isArray(raw[g])) raw[g].forEach(p => push(p, g));
+  return out;
 };
+
+function groupByMatch(picks) {
+  const map = new Map();
+  for (const p of picks) {
+    if (!map.has(p.matchId)) map.set(p.matchId, []);
+    map.get(p.matchId).push(p);
+  }
+  return [...map.values()]
+    .map(list => list.sort((a, b) => b.probability - a.probability))
+    .sort((a, b) => String(a[0].matchDate).localeCompare(String(b[0].matchDate)));
+}
+window.ppGroupByMatch = groupByMatch;
 
 // ==========================================================
 // LOAD TOP PICKS
 // ==========================================================
-
 window.loadTopPicks = async function loadTopPicks() {
   if (!window.ppCanAccessProtectedApp()) {
     window.ppRenderLockedContent();
     return;
   }
-
   const tableBody = document.getElementById('predictionsTableBody');
   if (tableBody) {
-    tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:30px;color:#8a9bb5;">Loading real match data...</td></tr>`;
+    tableBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:30px;color:#8a9bb5;">Loading real fixtures…</td></tr>`;
   }
-
   try {
     const route = (window.DOM.eliteToggle && window.DOM.eliteToggle.checked)
       ? `/api/elite/${window.currentSport}/${window.currentCompetition}`
       : `/api/top-picks/${window.currentSport}/${window.currentCompetition}`;
-
     const res = await fetch(route);
-    if (!res.ok) throw new Error("Network error");
-
+    if (!res.ok) throw new Error('Network error');
     const data = await res.json();
     const rawPicks = (window.DOM.eliteToggle && window.DOM.eliteToggle.checked)
-      ? data.elitePicks
-      : data.topPicks;
-
+      ? data.elitePicks : data.topPicks;
     window.topPicksData = window.normalizePicks(rawPicks);
-
-    const today = getTodayDate();
-    localStorage.setItem(FREE_PICKS_STORAGE_KEY, JSON.stringify({ date: today, count: 0 }));
-
+    window.ppUnavailableMarkets = (rawPicks && rawPicks.unavailableMarkets) || null;
+    localStorage.setItem(FREE_PICKS_STORAGE_KEY,
+      JSON.stringify({ date: getTodayDate(), count: 0 }));
     populateDashboardWithRealData();
     window.renderTopPicks();
-
   } catch (err) {
-    console.error("Load Error:", err);
+    console.error('Load Error:', err);
     if (tableBody) {
-      tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:30px;color:#ff6b6b;">Failed to load. Try again.</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:30px;color:#ff6b6b;">Failed to load real fixtures. Try again.</td></tr>`;
     }
   }
 };
 
 // ==========================================================
-// POPULATE OPTION B DASHBOARD (DEDUPLICATED BY MATCH ID)
+// DASHBOARD: featured match (with real date) + table
 // ==========================================================
-
 function populateDashboardWithRealData() {
-  if (!window.topPicksData || window.topPicksData.length === 0) return;
+  const matches = groupByMatch(window.topPicksData || []);
+  if (!matches.length) {
+    const tb = document.getElementById('predictionsTableBody');
+    if (tb) tb.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:30px;color:#8a9bb5;">No real fixtures with enough data for this competition right now. Nothing invented.</td></tr>`;
+    renderSlip();
+    return;
+  }
+  const bestPerMatch = matches.map(list => list[0])
+    .sort((a, b) => b.probability - a.probability);
 
-  // Get BEST pick per UNIQUE match (deduplicated)
-  const matchMap = {};
-  window.topPicksData.forEach(pick => {
-    const key = pick.matchId;
-    if (!matchMap[key] || pick.probability > matchMap[key].probability) {
-      matchMap[key] = pick;
-    }
-  });
-  const bestPicks = Object.values(matchMap).sort((a, b) => b.probability - a.probability);
-
-  // === FEATURED MATCH HERO ===
-  const featured = bestPicks[0];
+  const featured = bestPerMatch[0];
   if (featured) {
-    const homeEl = document.getElementById('featuredHomeTeam');
-    const awayEl = document.getElementById('featuredAwayTeam');
-    const pickEl = document.getElementById('featuredPick');
-    const confEl = document.getElementById('featuredConfidence');
-    const oddsEl = document.getElementById('featuredOdds');
-
-    if (homeEl) homeEl.textContent = featured.homeTeam;
-    if (awayEl) awayEl.textContent = featured.awayTeam;
-    if (pickEl) pickEl.textContent = featured.market + ': ' + featured.homeTeam;
-    if (confEl) confEl.textContent = Math.round(featured.probability * 100) + '%';
-    if (oddsEl) oddsEl.textContent = 'Odds: ' + featured.odds;
-
-    const compNames = { 'PL': '🏟 Premier League', 'PD': '🏟 La Liga', 'SA': '🏟 Serie A', 'BL1': '🏟 Bundesliga', 'FL1': '🏟 Ligue 1', 'UCL': '🏟 Champions League' };
-    const venueEl = document.getElementById('featuredVenue');
-    if (venueEl) venueEl.textContent = compNames[window.currentCompetition] || '🏟 ' + window.currentCompetition;
+    const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    const ko = window.ppFormatKickoff(featured.matchDate);
+    set('featuredHomeTeam', featured.homeTeam);
+    set('featuredAwayTeam', featured.awayTeam);
+    set('featuredPick', featured.market);
+    set('featuredConfidence', Math.round(featured.probability * 100) + '% model');
+    set('featuredOdds', featured.odds
+      ? `${oddsLabel(featured)} odds: ${featured.odds.toFixed(2)}` : 'Odds: —');
+    set('featuredTime', `📅 ${ko.date} · ${ko.times}`);
+    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League' };
+    set('featuredVenue', compNames[window.currentCompetition] || '🏟 ' + window.currentCompetition);
   }
 
-  // === PREDICTIONS TABLE ===
   const tableBody = document.getElementById('predictionsTableBody');
-  if (tableBody && bestPicks.length > 0) {
+  if (tableBody) {
     const isPro = (typeof window.ppIsPro === 'function' && window.ppIsPro());
-    const displayPicks = bestPicks.slice(0, isPro ? 10 : FREE_PICKS_LIMIT);
-
-    tableBody.innerHTML = displayPicks.map(pick => {
-      const probPercent = Math.round(pick.probability * 100);
-      let confClass = 'low';
-      if (probPercent >= 70) confClass = 'high';
-      else if (probPercent >= 50) confClass = 'medium';
-
-      const prediction = pick.market.includes('Draw') ? 'Draw' : pick.homeTeam;
-
-      return `
-        <tr>
-          <td>${pick.homeTeam} vs ${pick.awayTeam}</td>
-          <td>${pick.market}</td>
-          <td style="color:#00f5ff;font-weight:600;">${prediction}</td>
-          <td><span class="confidence-pill ${confClass}">${probPercent}%</span></td>
-          <td style="font-weight:600;">${pick.odds != null && !isNaN(parseFloat(pick.odds)) ? parseFloat(pick.odds).toFixed(2) : '-'}</td>
-        </tr>
-      `;
+    const byDate = [...bestPerMatch]
+      .sort((a, b) => String(a.matchDate).localeCompare(String(b.matchDate)));
+    const display = byDate.slice(0, isPro ? 12 : FREE_PICKS_LIMIT);
+    tableBody.innerHTML = display.map(pick => {
+      const ko = window.ppFormatKickoff(pick.matchDate);
+      const prob = Math.round(pick.probability * 100);
+      const cls = prob >= 70 ? 'high' : prob >= 50 ? 'medium' : 'low';
+      return `<tr>
+        <td>${ppEsc(ko.date)}<br><span style="font-size:11px;color:#8a9bb5;">${ppEsc(ko.times)}</span></td>
+        <td>${ppEsc(pick.homeTeam)} vs ${ppEsc(pick.awayTeam)}</td>
+        <td>${ppEsc(pick.market)}</td>
+        <td><span class="confidence-pill ${cls}">${prob}%</span></td>
+        <td style="font-weight:600;">${pick.odds ? pick.odds.toFixed(2) : '—'}
+          <br><span style="font-size:10px;color:#8a9bb5;">${oddsLabel(pick)}</span></td>
+      </tr>`;
     }).join('');
-
-    if (!isPro && bestPicks.length > FREE_PICKS_LIMIT) {
-      const remaining = bestPicks.length - FREE_PICKS_LIMIT;
-      tableBody.innerHTML += `
-        <tr><td colspan="5" style="text-align:center;padding:14px;background:rgba(0,245,255,0.03);color:#a0b3d9;font-size:13px;">
-          🔒 ${remaining} more available. <a href="#" onclick="document.getElementById('upgradeBtn')?.click(); return false;" style="color:#00f5ff;font-weight:600;">Upgrade to Pro</a>
-        </td></tr>`;
+    if (!isPro && byDate.length > FREE_PICKS_LIMIT) {
+      tableBody.innerHTML += `<tr><td colspan="5" style="text-align:center;padding:14px;color:#a0b3d9;font-size:13px;">
+        🔒 ${byDate.length - FREE_PICKS_LIMIT} more matches. <a href="#" onclick="document.getElementById('upgradeBtn')?.click(); return false;" style="color:#00f5ff;font-weight:600;">Upgrade to Pro</a></td></tr>`;
     }
   }
-
-  // === ACCUMULATOR (4 UNIQUE matches, deduplicated by matchId) ===
-  const accaContainer = document.getElementById('accumulatorSelectionsPremium');
-  if (accaContainer && bestPicks.length >= 2) {
-    // Deduplicate by matchId for accumulator
-    const accaMap = {};
-    bestPicks.forEach(pick => {
-      if (!accaMap[pick.matchId]) {
-        accaMap[pick.matchId] = pick;
-      }
-    });
-    const accaPicks = Object.values(accaMap).slice(0, 4);
-
-    // REAL ODDS ONLY: selections without a live bookmaker price are skipped -
-    // we never invent a fallback price.
-    const pricedPicks = accaPicks.filter(pick => {
-      const o = parseFloat(pick.odds);
-      return !isNaN(o) && o > 1;
-    });
-
-    if (pricedPicks.length >= 2) {
-      let totalOdds = 1;
-      accaContainer.innerHTML = pricedPicks.map(pick => {
-        const odds = parseFloat(pick.odds);
-        totalOdds *= odds;
-        const displayName = pick.market.includes('Draw')
-          ? pick.homeTeam + ' vs ' + pick.awayTeam + ' (Draw)'
-          : pick.homeTeam + ' (Win)';
-        return `
-          <div class="acca-selection">
-            <span class="selection-name">${displayName}</span>
-            <span class="selection-odds">${odds.toFixed(2)}</span>
-          </div>
-        `;
-      }).join('');
-
-      const totalEl = document.querySelector('.accumulator-premium-card .total-odds');
-      if (totalEl) totalEl.textContent = totalOdds.toFixed(2);
-
-      // HONEST RETURN: your stake x real combined odds - stake input,
-      // no hidden $100 assumption.
-      const returnEl = document.querySelector('.accumulator-premium-card .acca-return');
-      const stakeInput = document.getElementById('accaStakeInput');
-      const stake = parseFloat(stakeInput && stakeInput.value) || 10;
-      if (returnEl) returnEl.textContent = 'Potential Return: $' + (totalOdds * stake).toFixed(2) + ' (on $' + stake.toFixed(2) + ' staked)';
-      window.__accaTotalOdds = totalOdds;
-    } else {
-      accaContainer.innerHTML = '<div class="acca-selection"><span class="selection-name">No live-priced selections right now.</span><span class="selection-odds">-</span></div>';
-      const totalEl = document.querySelector('.accumulator-premium-card .total-odds');
-      if (totalEl) totalEl.textContent = '-';
-      const returnEl = document.querySelector('.accumulator-premium-card .acca-return');
-      if (returnEl) returnEl.textContent = 'Potential Return: -';
-    }
-  }
+  renderSlip();
 }
 
 // ==========================================================
-// RENDER TOP PICKS (Legacy card view)
+// SLIP (accumulator) — user picks / 2-odds generator only.
+// Combined odds + honest combined probability. No $ stake,
+// no potential return, no auto-filled unsafe legs.
 // ==========================================================
+window.ppSlip = window.ppSlip || [];
+function renderSlip() {
+  const box = document.getElementById('accumulatorSelectionsPremium');
+  if (!box) return;
+  const slip = window.ppSlip;
+  if (!slip.length) {
+    box.innerHTML = `<div class="acca-selection"><span class="selection-name">No selections yet — tap “Add” on a market, or generate the 2-odds slip.</span></div>`;
+  } else {
+    box.innerHTML = slip.map((p, i) => {
+      const ko = window.ppFormatKickoff(p.matchDate);
+      return `<div class="acca-selection">
+        <span class="selection-name">${ppEsc(p.homeTeam)} vs ${ppEsc(p.awayTeam)}<br>
+          <b>${ppEsc(p.market)}</b> · ${Math.round(p.probability * 100)}% model<br>
+          <span style="font-size:11px;color:#8a9bb5;">${ppEsc(ko.date)} · ${oddsLabel(p)} odds</span></span>
+        <span class="selection-odds">${p.odds ? p.odds.toFixed(2) : '—'}
+          <button class="pp-slip-remove" data-i="${i}" aria-label="Remove">✕</button></span>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('.pp-slip-remove').forEach(btn =>
+      btn.addEventListener('click', () => { slip.splice(+btn.dataset.i, 1); renderSlip(); }));
+  }
+  const totalOdds = slip.reduce((a, p) => a * (p.odds || 1), 1);
+  const combinedProb = slip.reduce((a, p) => a * p.probability, 1);
+  const totalEl = document.querySelector('.accumulator-premium-card .total-odds');
+  if (totalEl) totalEl.textContent = slip.length ? totalOdds.toFixed(2) : '—';
+  const probEl = document.getElementById('accaCombinedProb');
+  if (probEl) probEl.textContent = slip.length
+    ? `Combined model probability: ${(combinedProb * 100).toFixed(1)}% — honest maths, not a guarantee.`
+    : 'Combined probability appears here. No sure wins, ever.';
+}
+window.ppRenderSlip = renderSlip;
+
+window.ppAddToSlip = function ppAddToSlip(pick) {
+  if (window.ppSlip.some(p => p.matchId === pick.matchId)) {
+    if (typeof showToast === 'function') showToast('One selection per match on the slip.', 'info');
+    return;
+  }
+  window.ppSlip.push(pick);
+  renderSlip();
+  const card = document.getElementById('accumulatorPremiumCard');
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
+
+// 2-odds generator button
+window.ppGenerateTwoOdds = async function ppGenerateTwoOdds() {
+  const btn = document.getElementById('twoOddsBtn');
+  const note = document.getElementById('twoOddsNote');
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking safe legs…'; }
+  try {
+    const token = localStorage.getItem('propredict_token') || localStorage.getItem('token');
+    const res = await fetch('/api/accumulator/two-odds', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ competition: window.currentCompetition || 'PL' }),
+    });
+    const data = await res.json();
+    if (!data.selections || !data.selections.length) {
+      if (note) note.textContent = data.reason || 'No safe ~2-odds combination today. Nothing forced.';
+      return;
+    }
+    window.ppSlip = window.normalizePicks(data.selections);
+    renderSlip();
+    if (note) note.textContent =
+      `~2 odds slip: combined ${Number(data.combinedOdds).toFixed(2)} · model probability ${data.combinedProbability}% · odds: ${data.oddsSource}. ${data.note || ''}`;
+  } catch (e) {
+    if (note) note.textContent = 'Could not generate right now. Try again.';
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🎯 Generate 2 Odds (safe legs)'; }
+  }
+};
+
+// ==========================================================
+// MATCH CARDS — click a match, market sections expand
+// ==========================================================
+const MARKET_SECTIONS = [
+  ['h2h', '1X2 — Match Result'],
+  ['double_chance', 'Double Chance'],
+  ['totals', 'Over / Under Goals'],
+  ['btts', 'Both Teams To Score'],
+  ['team_totals', 'Team Totals'],
+  ['half_time', 'Half Time'],
+];
 
 window.renderTopPicks = function renderTopPicks() {
   const container = document.getElementById('topPicksContainer');
   if (!container) return;
   container.innerHTML = '';
-
-  if (!window.topPicksData || window.topPicksData.length === 0) {
-    container.innerHTML = '<p class="placeholder">No projections available.</p>';
+  const matches = groupByMatch(window.topPicksData || []);
+  if (!matches.length) {
+    container.innerHTML = '<p class="placeholder">No real fixtures with enough data right now. Nothing invented.</p>';
+    window.renderValueBets();
     return;
   }
+  const isPro = (typeof window.ppIsPro === 'function' && window.ppIsPro());
+  const shown = matches.slice(0, isPro ? 12 : FREE_PICKS_LIMIT);
 
-  const matchMap = {};
-  window.topPicksData.forEach(pick => {
-    const key = pick.matchId;
-    if (!matchMap[key] || pick.probability > matchMap[key].probability) {
-      matchMap[key] = pick;
-    }
-  });
-  const bestPicks = Object.values(matchMap).sort((a, b) => b.probability - a.probability);
-
-  bestPicks.forEach(pick => {
-    const probPercent = Math.round(pick.probability * 100);
-    let confClass = 'confidence-low';
-    if (probPercent >= 70) confClass = 'confidence-high';
-    else if (probPercent >= 50) confClass = 'confidence-medium';
-
-    const wrapper = document.createElement('div');
-    wrapper.className = 'match-card';
-    wrapper.innerHTML = `
-      <div class="match-header" style="cursor:pointer;">
-        <div class="match-teams"><strong>${pick.homeTeam} vs ${pick.awayTeam}</strong></div>
-        <span class="match-expand-icon">▼</span>
-      </div>
-      <div class="match-body" style="display:none;padding:16px;">
-        <div class="pick-item">
-          <span class="pick-name">${pick.market || '1X2'}</span>
-          <div class="probability-bar"><div class="probability-fill ${probPercent >= 70 ? 'high' : probPercent >= 50 ? 'medium' : 'low'}" style="width:${probPercent}%"></div></div>
-          <span class="pick-probability">${probPercent}%</span>
-          <span class="pick-confidence ${confClass}">${pick.confidence}</span>
-          <span style="color:#00f5ff;font-weight:700;">${pick.odds}</span>
-        </div>
-      </div>
-    `;
-
-    wrapper.querySelector('.match-header').addEventListener('click', function() {
-      const body = wrapper.querySelector('.match-body');
-      const icon = wrapper.querySelector('.match-expand-icon');
-      const isHidden = body.style.display === 'none';
-      body.style.display = isHidden ? 'block' : 'none';
-      icon.textContent = isHidden ? '▲' : '▼';
+  shown.forEach((list, idx) => {
+    const head = list[0];
+    const ko = window.ppFormatKickoff(head.matchDate);
+    const card = document.createElement('div');
+    card.className = 'match-card pp-match-card';
+    const sections = MARKET_SECTIONS.map(([group, title]) => {
+      const rows = list.filter(p => p.group === group);
+      if (!rows.length) return '';
+      return `<div class="pp-market-section"><h4>${title}</h4>` + rows.map(p => {
+        const prob = Math.round(p.probability * 100);
+        return `<div class="pp-market-row">
+          <span class="pp-market-name">${ppEsc(p.market)}</span>
+          <span class="pp-market-prob">${prob}%</span>
+          <span class="pp-market-odds">${p.odds ? p.odds.toFixed(2) : '—'}
+            <small>${oddsLabel(p)}</small></span>
+          <button class="pp-add-btn" data-match="${ppEsc(String(p.matchId))}" data-key="${ppEsc(p.marketKey)}">Add</button>
+        </div>`;
+      }).join('') + `</div>`;
+    }).join('');
+    const unavail = window.ppUnavailableMarkets || {
+      corners: 'Unavailable — no real corner data on the free plan. Never invented.',
+      goal_kicks: 'Unavailable — no real goal-kick data on the free plan. Never invented.',
+    };
+    card.innerHTML = `
+      <button class="match-header pp-match-head" aria-expanded="${idx === 0}">
+        <span><strong>${ppEsc(head.homeTeam)} vs ${ppEsc(head.awayTeam)}</strong><br>
+        <span class="pp-kickoff">📅 ${ppEsc(ko.date)} · ${ppEsc(ko.times)}</span><br>
+        <span class="pp-best">Best model pick: ${ppEsc(head.market)} · ${Math.round(head.probability * 100)}%</span></span>
+        <span class="match-expand-icon">${idx === 0 ? '▲' : '▼'}</span>
+      </button>
+      <div class="match-body pp-match-body" style="display:${idx === 0 ? 'block' : 'none'};">
+        ${sections}
+        <div class="pp-market-section pp-unavailable"><h4>Corners · Goal Kicks</h4>
+          <p>${ppEsc(unavail.corners)}</p><p>${ppEsc(unavail.goal_kicks)}</p></div>
+        <p class="pp-sample">Sample: ${head.sampleSize != null ? head.sampleSize + ' team results' : '—'}
+          ${head.expectedHomeGoals != null ? `· xG ${head.expectedHomeGoals} – ${head.expectedAwayGoals}` : ''}
+          · Odds labelled Bookmaker (real price) or Model fair (1 ÷ probability).</p>
+      </div>`;
+    card.querySelector('.pp-match-head').addEventListener('click', function () {
+      const body = card.querySelector('.pp-match-body');
+      const open = body.style.display === 'none';
+      body.style.display = open ? 'block' : 'none';
+      this.setAttribute('aria-expanded', String(open));
+      card.querySelector('.match-expand-icon').textContent = open ? '▲' : '▼';
     });
-
-    container.appendChild(wrapper);
+    card.querySelectorAll('.pp-add-btn').forEach(btn =>
+      btn.addEventListener('click', () => {
+        const pick = list.find(p => String(p.matchId) === btn.dataset.match && p.marketKey === btn.dataset.key);
+        if (pick) window.ppAddToSlip(pick);
+      }));
+    container.appendChild(card);
   });
-
+  if (!isPro && matches.length > FREE_PICKS_LIMIT) {
+    const lock = document.createElement('p');
+    lock.className = 'placeholder';
+    lock.innerHTML = `🔒 ${matches.length - FREE_PICKS_LIMIT} more matches with Pro.`;
+    container.appendChild(lock);
+  }
   window.renderValueBets();
 };
 
 // ==========================================================
-// VALUE BETS — real bookmaker odds vs model probability only
-// Edge = probability × bookOdds − 1. No priced market, no entry.
+// VALUE BETS — real bookmaker odds vs model only
 // ==========================================================
 window.renderValueBets = function renderValueBets() {
   const container = document.getElementById('valueBetsContainer');
   if (!container) return;
-  container.innerHTML = '';
-
   const picks = window.topPicksData || [];
-  if (picks.length === 0) {
-    container.innerHTML = '<div style="font-size:12px;color:#8a9bb5;line-height:1.5;">No picks loaded for this competition yet.</div>';
-    return;
-  }
-
   const priced = picks.filter(p => p.bookOdds && p.probability > 0 && p.probability < 1);
-  if (priced.length === 0) {
-    container.innerHTML = '<div style="font-size:12px;color:#8a9bb5;line-height:1.5;">No live bookmaker prices for this market right now — value bets appear only when real odds are available.</div>';
+  if (!priced.length) {
+    container.innerHTML = '<div style="font-size:12px;color:#8a9bb5;line-height:1.5;">No live bookmaker prices right now — value bets appear only with real odds. Model-fair odds are never passed off as bookmaker prices.</div>';
     return;
   }
-
   const valued = priced
     .map(p => Object.assign({}, p, { edge: p.probability * p.bookOdds - 1 }))
     .filter(p => p.edge > 0.01)
     .sort((a, b) => b.edge - a.edge)
     .slice(0, 3);
-
-  if (valued.length === 0) {
-    container.innerHTML = '<div style="font-size:12px;color:#8a9bb5;line-height:1.5;">No value bets: every priced play is currently below fair value. Updates live as odds move.</div>';
+  if (!valued.length) {
+    container.innerHTML = '<div style="font-size:12px;color:#8a9bb5;line-height:1.5;">No value bets: every priced play is below fair value right now.</div>';
     return;
   }
-
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  valued.forEach(v => {
-    const row = document.createElement('div');
-    row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#c5d1eb;';
-    const label = (v.homeTeam && v.awayTeam) ? `${v.homeTeam} v ${v.awayTeam}` : (v.matchId || '');
-    row.innerHTML =
-      `<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)} — ${esc(v.market)} @ ${v.bookOdds.toFixed(2)}</span>` +
-      `<span style="color:#22c55e;font-weight:700;white-space:nowrap;">+${(v.edge * 100).toFixed(1)}%</span>`;
-    container.appendChild(row);
-  });
+  container.innerHTML = valued.map(v => {
+    const ko = window.ppFormatKickoff(v.matchDate);
+    return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#c5d1eb;">
+      <span>${ppEsc(v.homeTeam)} v ${ppEsc(v.awayTeam)} — ${ppEsc(v.market)} @ ${v.bookOdds.toFixed(2)}<br>
+      <span style="color:#8a9bb5;">${ppEsc(ko.date)}</span></span>
+      <span style="color:#22c55e;font-weight:700;">+${(v.edge * 100).toFixed(1)}%</span></div>`;
+  }).join('');
 };
+
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('twoOddsBtn');
+  if (btn) btn.addEventListener('click', window.ppGenerateTwoOdds);
+  const clear = document.getElementById('clearSlipBtn');
+  if (clear) clear.addEventListener('click', () => { window.ppSlip = []; renderSlip(); });
+  renderSlip();
+});

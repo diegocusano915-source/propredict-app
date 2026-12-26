@@ -223,7 +223,96 @@ function generateSmartAccumulator(allMarkets, options = {}) {
   };
 }
 
+
+/* ==========================================================
+   2-ODDS GENERATOR (Peter's safe-legs slip)
+   Target combined odds ~2.00 from safe legs only: high model
+   probability, different matches, no draws/longshots. The
+   combined probability is the honest product of leg
+   probabilities — never dressed up as 80% or a sure win.
+   Odds used: real bookmaker price when present, otherwise
+   the model's fair odds, labelled as such.
+========================================================== */
+const SAFE_TWO_ODDS_MARKETS = new Set([
+  "home_or_draw", "away_or_draw", "home_or_away",
+  "over_1.5", "over_0.5", "under_3.5", "under_4.5",
+  "home_over_0.5", "away_over_0.5", "home_under_2.5", "away_under_2.5",
+  "ht_over_0.5", "ht_under_1.5",
+]);
+
+function generateTwoOdds(allMarkets, options = {}) {
+  const target = options.target || 2.0;
+  const minOdds = options.minOdds || 1.85;
+  const maxOdds = options.maxOdds || 2.15;
+  const minLegProb = options.minLegProb || 62; // percent, safe legs only
+  const maxLegs = options.maxLegs || 4;
+  if (!allMarkets || typeof allMarkets !== "object") {
+    return { selections: [], combinedOdds: 0, combinedProbability: 0, target,
+             reason: "No market data available." };
+  }
+  const groups = Array.isArray(allMarkets) ? [allMarkets] : Object.values(allMarkets);
+  const seen = new Set();
+  const candidates = [];
+  for (const picks of groups) {
+    if (!Array.isArray(picks)) continue;
+    for (const pick of picks) {
+      const probability = extractProbability(pick);
+      if (!pick.marketKey || !SAFE_TWO_ODDS_MARKETS.has(pick.marketKey)) continue;
+      if (probability < minLegProb || probability > 95) continue;
+      if (pick.sampleSize != null && pick.sampleSize < 6) continue; // thin data, not safe
+      const odds = parseFloat(pick.odds);
+      if (!odds || odds <= 1.01 || odds > 1.9) continue;
+      const key = `${pick.matchId}|${pick.marketKey}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      candidates.push({ ...pick, probability, odds });
+    }
+  }
+  candidates.sort((a, b) => b.probability - a.probability);
+  const pool = candidates.slice(0, 40);
+  let best = null;
+  const consider = (combo) => {
+    const combinedOdds = combo.reduce((a, x) => a * x.odds, 1);
+    if (combinedOdds < minOdds || combinedOdds > maxOdds) return;
+    const combinedProb = combo.reduce((a, x) => a * (x.probability / 100), 1);
+    const score = combinedProb - Math.abs(combinedOdds - target) * 0.05 - combo.length * 0.002;
+    if (!best || score > best.score) best = { combo: [...combo], combinedOdds, combinedProb, score };
+  };
+  const walk = (start, combo, usedMatches, oddsSoFar) => {
+    if (combo.length >= 2) consider(combo);
+    if (combo.length >= maxLegs) return;
+    for (let i = start; i < pool.length; i++) {
+      const pick = pool[i];
+      if (usedMatches.has(pick.matchId)) continue; // one leg per match
+      if (oddsSoFar * pick.odds > maxOdds && combo.length >= 1) {
+        // still may fit with a shorter later leg; only skip this pick
+        if (combo.length >= 2) continue;
+      }
+      combo.push(pick); usedMatches.add(pick.matchId);
+      walk(i + 1, combo, usedMatches, oddsSoFar * pick.odds);
+      combo.pop(); usedMatches.delete(pick.matchId);
+    }
+  };
+  walk(0, [], new Set(), 1);
+  if (!best) {
+    return { selections: [], combinedOdds: 0, combinedProbability: 0, target,
+             reason: "No safe combination reaches ~2 odds from today's real fixtures. No slip forced." };
+  }
+  const sources = new Set(best.combo.map(x => x.oddsSource || "model-fair"));
+  return {
+    selections: best.combo,
+    combinedOdds: Math.round(best.combinedOdds * 100) / 100,
+    combinedProbability: Math.round(best.combinedProb * 1000) / 10, // honest %, e.g. 52.4
+    target,
+    oddsSource: sources.size === 1 ? [...sources][0] : "mixed",
+    riskLevel: classifyRisk(best.combinedProb * 100),
+    note: "Model probability, not a guarantee. Safe legs only; riskiest options excluded.",
+  };
+}
+
 module.exports = {
   calculateAccumulator,
-  generateSmartAccumulator
+  generateSmartAccumulator,
+  generateTwoOdds,
+  SAFE_TWO_ODDS_MARKETS
 };

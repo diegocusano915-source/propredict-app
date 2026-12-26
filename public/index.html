@@ -40,7 +40,7 @@
   <link rel="stylesheet" href="styles.css?v=emerald-20261226">
   <link rel="stylesheet" href="styles-v2.css?v=emerald-20261226">
   <link rel="stylesheet" href="styles-ui.css?v=emerald-20261226">
-  <link rel="stylesheet" href="home-emerald.css?v=emerald-20261226">
+  <link rel="stylesheet" href="home-emerald.css?v=football-20261226">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
@@ -477,13 +477,7 @@
           </div>
           <div class="stat-card-premium">
             <div class="stat-label" style="margin-bottom:12px;">Team Form (Last 5)</div>
-            <div class="team-form-row" id="teamFormContainer">
-              <div class="team-form-pill">
-                <span class="team-name-pill">Man City</span>
-                <span class="form-dots"><span class="form-dot win"></span><span class="form-dot draw"></span><span class="form-dot win"></span><span class="form-dot win"></span><span class="form-dot win"></span></span>
-                <span class="win-rate-pill">—</span>
-              </div>
-            </div>
+            <div class="team-form-row" id="teamFormContainer"><span style="font-size:12px;color:#8a9bb5;">Form loads with real match data.</span></div>
           </div>
         </div>
         
@@ -497,7 +491,7 @@
             </div>
             <div class="match-meta">
               <span id="featuredVenue">🏟 Premier League</span>
-              <span id="featuredTime">📅 Upcoming Fixture</span>
+              <span id="featuredTime">📅 Real kickoff loading…</span>
             </div>
             <div class="prediction-row">
               <span class="prediction-pick" id="featuredPick">Model pick loading…</span>
@@ -509,18 +503,26 @@
           <div class="predictions-table-card">
             <div class="table-header">
               <h3>📋 Match Predictions</h3>
-              <span style="font-size:12px;color:#8a9bb5;">All Leagues · Next 7 Days</span>
+              <span style="font-size:12px;color:#8a9bb5;">Real fixtures · UK / US / Nigeria times</span>
             </div>
             <div style="overflow-x:auto;">
               <table id="predictionsTable">
-                <thead><tr><th>Match</th><th>Market</th><th>Prediction</th><th>Confidence</th><th>Odds</th></tr></thead>
+                <thead><tr><th>Date &amp; Kickoff</th><th>Match</th><th>Best Market</th><th>Model</th><th>Odds</th></tr></thead>
                 <tbody id="predictionsTableBody">
-                  <tr><td colspan="5" style="text-align:center;padding:30px;color:#8a9bb5;">Loading predictions...</td></tr>
+                  <tr><td colspan="5" style="text-align:center;padding:30px;color:#8a9bb5;">Loading real fixtures…</td></tr>
                 </tbody>
               </table>
             </div>
           </div>
           
+          <div class="predictions-table-card pp-markets-card">
+            <div class="table-header">
+              <h3>⚽ Matches &amp; Markets</h3>
+              <span style="font-size:12px;color:#8a9bb5;">Tap a match — Over/Under, HT, BTTS &amp; more inside</span>
+            </div>
+            <div id="topPicksContainer"><p class="placeholder">Loading real fixtures…</p></div>
+          </div>
+
           <div class="stat-card-premium">
             <div class="stat-label" style="margin-bottom:8px;">Prediction Probability Distribution</div>
             <div class="probability-breakdown">
@@ -534,17 +536,15 @@
         
         <div class="dashboard-right-col">
           <div class="accumulator-premium-card" id="accumulatorPremiumCard">
-            <h3>🧮 Accumulator Builder</h3>
+            <h3>🧮 Your Slip · 2-Odds Generator</h3>
             <div id="accumulatorSelectionsPremium">
               <div class="acca-selection"><span class="selection-name">Loading...</span><span class="selection-odds">-</span></div>
             </div>
-            <div class="acca-total"><span class="total-label">Total Odds</span><span class="total-odds">-</span></div>
-            <div style="display:flex;align-items:center;gap:8px;margin:6px 0;">
-              <span style="font-size:11px;color:#8a9bb5;">Your stake $</span>
-              <input id="accaStakeInput" type="number" min="1" step="1" value="10" style="width:70px;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(0,0,0,0.4);color:#fff;font-size:12px;">
-            </div>
-            <div class="acca-return">Potential Return: -</div>
-            <button class="btn-accumulator" id="addToBetslipBtn">Add to Betslip</button>
+            <div class="acca-total"><span class="total-label">Combined Odds</span><span class="total-odds">—</span></div>
+            <div class="acca-return" id="accaCombinedProb">Combined probability appears here. No sure wins, ever.</div>
+            <button class="btn-accumulator" id="twoOddsBtn">🎯 Generate 2 Odds (safe legs)</button>
+            <div id="twoOddsNote" style="font-size:12px;color:#8a9bb5;line-height:1.55;margin-top:8px;">Safe legs only, riskiest options removed. Combined probability is honest model maths — never a promised 80%.</div>
+            <button class="btn-accumulator pp-clear-slip" id="clearSlipBtn">Clear slip</button>
           </div>
           
           <div class="stat-card-premium">
@@ -646,7 +646,7 @@
 
   <!-- SCRIPTS -->
   <script src="/js/i18n.js?v=emerald-20261226"></script>
-  <script src="/js/app-state.js?v=emerald-20261226"></script><script src="/js/helpers.js?v=emerald-20261226"></script><script src="/js/dom.js?v=emerald-20261226"></script><script src="/js/auth.js?v=emerald-20261226"></script><script src="/js/fetch-interceptor.js?v=emerald-20261226"></script><script src="/js/competition.js?v=emerald-20261226"></script><script src="/js/smart-builder.js?v=emerald-20261226"></script><script src="/js/picks.js?v=emerald-20261226"></script><script src="/js/accumulator.js?v=emerald-20261226"></script><script src="/js/performance.js?v=emerald-20261226"></script><script src="/js/teams.js?v=emerald-20261226"></script><script src="/js/safety-wrappers.js?v=emerald-20261226"></script><script src="/js/events-and-init.js?v=emerald-20261226"></script>
+  <script src="/js/app-state.js?v=emerald-20261226"></script><script src="/js/helpers.js?v=emerald-20261226"></script><script src="/js/dom.js?v=emerald-20261226"></script><script src="/js/auth.js?v=emerald-20261226"></script><script src="/js/fetch-interceptor.js?v=emerald-20261226"></script><script src="/js/competition.js?v=emerald-20261226"></script><script src="/js/smart-builder.js?v=emerald-20261226"></script><script src="/js/picks.js?v=football-20261226"></script><script src="/js/accumulator.js?v=emerald-20261226"></script><script src="/js/performance.js?v=emerald-20261226"></script><script src="/js/teams.js?v=emerald-20261226"></script><script src="/js/safety-wrappers.js?v=emerald-20261226"></script><script src="/js/events-and-init.js?v=emerald-20261226"></script>
 
   <script>(function(){const p=document.getElementById('authPassword'),b=document.getElementById('passwordToggleBtn');if(p&&b)b.addEventListener('click',()=>{const t=p.getAttribute('type')==='password'?'text':'password';p.setAttribute('type',t);b.textContent=t==='password'?'👁️':'🙈';});})();</script>
   <script>(function(){const p=document.getElementById("authPassword"),s=document.getElementById("passwordStrength"),m=document.getElementById("switchAuthMode"),t=document.getElementById("authModalTitle");function e(v){let c=0;if(v.length>=8)c++;if(/[A-Z]/.test(v))c++;if(/[0-9]/.test(v))c++;if(/[^A-Za-z0-9]/.test(v))c++;if(c<=1)return{label:"Weak password",className:"password-strength strength-weak"};if(c<=3)return{label:"Medium password",className:"password-strength strength-medium"};return{label:"Strong password",className:"password-strength strength-strong"};}function u(){if(!p||!s)return;if(t&&!t.textContent.toLowerCase().includes("create")){s.textContent="";s.className="password-strength";return;}if(!p.value.trim()){s.textContent="Create a strong password for registration";s.className="password-strength strength-medium";return;}const r=e(p.value.trim());s.textContent=r.label;s.className=r.className;}p&&p.addEventListener("input",u);p&&p.addEventListener("focus",u);m&&m.addEventListener("click",()=>setTimeout(u,60));document.addEventListener("DOMContentLoaded",u);})();</script>
@@ -759,21 +759,6 @@
   })();
   </script>
 
-<script>
-  // Recompute the accumulator return when the stake changes (real odds only)
-  document.addEventListener('input', function(e) {
-    if (e.target && e.target.id === 'accaStakeInput') {
-      var totalOdds = window.__accaTotalOdds;
-      var returnEl = document.querySelector('.accumulator-premium-card .acca-return');
-      var stake = parseFloat(e.target.value) || 0;
-      if (returnEl) {
-        returnEl.textContent = totalOdds
-          ? 'Potential Return: $' + (totalOdds * stake).toFixed(2) + ' (on $' + stake.toFixed(2) + ' staked)'
-          : 'Potential Return: -';
-      }
-    }
-  });
-</script>
 
 <script>
   // Continue with Google -> real Supabase OAuth

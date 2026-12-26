@@ -138,7 +138,7 @@ function marketsFromMatrix(m) {
 function halfTimeMarkets(lamHome, lamAway) {
   const base = marketsFromMatrix(scorelineMatrix(lamHome * HT_GOAL_SHARE, lamAway * HT_GOAL_SHARE));
   const out = {};
-  for (const k of ["home_win", "draw", "away_win", "over_0.5", "over_1.5", "under_1.5", "btts_yes"]) out[`ht_${k}`] = base[k];
+  for (const k of ["home_win", "draw", "away_win", "home_or_draw", "away_or_draw", "over_0.5", "under_0.5", "over_1.5", "under_1.5", "btts_yes", "btts_no"]) out[`ht_${k}`] = base[k];
   return out;
 }
 
@@ -168,6 +168,7 @@ function predictMatch(home, away, results, opts = {}) {
   const markets = marketsFromMatrix(scorelineMatrix(lamHome, lamAway));
   Object.assign(markets, halfTimeMarkets(lamHome, lamAway));
   markets.corners = null; // no corner data source: unavailable, never invented
+  markets.goal_kicks = null; // no goal-kick data source either
   const sampleSize = (homeForm.played || 0) + (awayForm.played || 0);
   let best = null;
   for (const key of PICKABLE) {
@@ -203,22 +204,23 @@ function marketLabel(pred, key) {
 }
 
 const GROUP_OF = (key) =>
+  key.startsWith("ht_") ? "half_time" :
   ["home_win", "draw", "away_win"].includes(key) ? "h2h" :
   key.includes("_or_") ? "double_chance" :
   key.startsWith("btts") ? "btts" :
-  key.startsWith("ht_") ? "half_time" :
   /^(home|away)_(over|under)/.test(key) ? "team_totals" : "totals";
 
 /* bookmakerOdds: { home_win, draw, away_win, over_2.5, under_2.5 } best real prices or {} */
 function predictionToPicks(pred, bookmakerOdds = {}, matchId = null) {
   const groups = { h2h: [], double_chance: [], totals: [], btts: [], team_totals: [], half_time: [] };
   for (const [key, p] of Object.entries(pred.markets)) {
-    if (p == null || key === "corners") continue;
+    if (p == null || key === "corners" || key === "goal_kicks") continue;
     const fairOdds = p > 0 ? Math.round((1 / p) * 100) / 100 : null;
     const bookOdds = bookmakerOdds[key] || null;
     groups[GROUP_OF(key)].push({
       matchId: matchId || `${pred.home}|${pred.away}|${pred.matchDate}`,
       homeTeam: pred.home, awayTeam: pred.away, matchDate: pred.matchDate,
+      competition: pred.league || "",
       market: marketLabel(pred, key), marketKey: key,
       probability: Math.round(p * 1000) / 10,
       adjustedProbability: (p * 100).toFixed(1), // model probability, no cosmetic boost
@@ -293,18 +295,26 @@ async function getFootballTopPicks(competition = "PL") {
       fixtures.push({ id: m.id, home, away, date: m.utcDate });
     }
   }
-  if (!fixtures.length || results.length < 10) return { ...empty, sampleSize: results.length };
+  const now = Date.now();
+  const upcoming = fixtures
+    .filter(f => !f.date || new Date(f.date).getTime() >= now - 2 * 3600 * 1000)
+    .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+  if (!upcoming.length || results.length < 10) return { ...empty, sampleSize: results.length };
   let oddsByMatch = [];
   try { oddsByMatch = await getFootballBookmakerOdds(competition); } catch { oddsByMatch = []; }
   const groups = { h2h: [], double_chance: [], totals: [], btts: [], team_totals: [], half_time: [] };
-  for (const f of fixtures.slice(0, 20)) {
-    const pred = predictMatch(f.home, f.away, results, { matchDate: f.date });
+  for (const f of upcoming.slice(0, 20)) {
+    const pred = predictMatch(f.home, f.away, results, { matchDate: f.date, league: competition });
     const oddsEntry = oddsByMatch.find(o => namesMatch(o.homeTeam, f.home) && namesMatch(o.awayTeam, f.away));
     const picks = predictionToPicks(pred, oddsEntry?.prices || {}, f.id);
     for (const g of Object.keys(groups)) groups[g].push(...picks[g]);
   }
   for (const g of Object.values(groups)) if (Array.isArray(g)) g.sort((a, b) => b.probability - a.probability);
-  const out = { ...groups, source: "poisson-elo", sampleSize: results.length, fixtures: fixtures.length };
+  const out = { ...groups, source: "poisson-elo", sampleSize: results.length, fixtures: upcoming.length,
+    unavailableMarkets: {
+      corners: "Unavailable — no real corner data on the free plan. Never invented.",
+      goal_kicks: "Unavailable — no real goal-kick data on the free plan. Never invented.",
+    } };
   setCache(cacheKey, out);
   return out;
 }

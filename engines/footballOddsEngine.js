@@ -192,6 +192,9 @@ async function getFootballOddsTopPicks(competition) {
    Returns [{ homeTeam, awayTeam, prices: { home_win, draw, away_win,
    over_2.5, under_2.5 } }] — prices only, no probabilities invented. */
 async function getFootballBookmakerOdds(competition) {
+  const cacheKey = `football-bookmaker-odds-${competition}`;
+  const cached = getCache(cacheKey); // 6h cache: protect free Odds API credits
+  if (cached) return cached;
   const apiKey = process.env.ODDS_API_KEY;
   if (!apiKey) return [];
   const sportKey = mapCompetitionToSportKey(competition);
@@ -199,7 +202,7 @@ async function getFootballBookmakerOdds(competition) {
     apiKey, regions: "uk,eu", markets: "h2h,totals", oddsFormat: "decimal"
   });
   if (!Array.isArray(data)) return [];
-  return data.map(game => {
+  const mapped = data.map(game => {
     const prices = {};
     for (const bookmaker of game.bookmakers || []) {
       for (const market of bookmaker.markets || []) {
@@ -218,6 +221,8 @@ async function getFootballBookmakerOdds(competition) {
     }
     return { homeTeam: game.home_team, awayTeam: game.away_team, prices };
   });
+  setCache(cacheKey, mapped);
+  return mapped;
 }
 
 module.exports = {

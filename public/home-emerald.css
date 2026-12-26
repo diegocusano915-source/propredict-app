@@ -61,3 +61,35 @@ body:has(#protectedApp:not(.hidden)) .header .controls{display:flex}
 .header .btn-primary{background:linear-gradient(135deg,#00e5a0,#00b8ff);color:#03130d;border:0;border-radius:999px;padding:10px 18px;font-weight:850;cursor:pointer}
 .header .btn-secondary{background:transparent;color:#eef4f1;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:10px 18px;font-weight:800;cursor:pointer}
 @media(max-width:820px){.header .logo .subtitle{display:none}}
+
+/* Football markets + slip (2026-12-26): controls in normal flow,
+   never a sticky overlay blocking the phone view */
+@media(max-width:820px){
+  .header.sportsbook-header{position:static;padding:12px 14px;gap:10px}
+  .header .header-right{width:100%}
+  body:has(#protectedApp:not(.hidden)) .header .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .header .control-group{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .header .control-group select,.header .control-group button{width:100%;min-height:40px}
+  .header .auth-controls{flex-wrap:wrap;margin-top:8px}
+  .emerald-banner{position:static}
+}
+.pp-markets-card{margin-top:16px}
+.pp-match-card{border:1px solid rgba(255,255,255,.1);border-radius:16px;margin:12px 0;background:rgba(255,255,255,.03);overflow:hidden}
+.pp-match-head{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:none;border:0;color:#eef4f1;padding:16px;cursor:pointer;font:inherit}
+.pp-kickoff{color:#a9bab2;font-size:12.5px;line-height:1.6}
+.pp-best{color:#00e5a0;font-size:13px;font-weight:700}
+.pp-match-body{padding:0 16px 16px}
+.pp-market-section{margin-top:14px}
+.pp-market-section h4{margin:0 0 8px;color:#ffd166;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+.pp-market-row{display:grid;grid-template-columns:1fr auto auto auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid rgba(255,255,255,.07);font-size:14px}
+.pp-market-prob{font-weight:850;color:#00f5ff}
+.pp-market-odds{font-weight:800;text-align:right}
+.pp-market-odds small{display:block;color:#8a9bb5;font-size:10px;font-weight:600}
+.pp-add-btn{background:linear-gradient(135deg,#00e5a0,#00b8ff);color:#03130d;border:0;border-radius:999px;padding:7px 14px;font-weight:850;cursor:pointer}
+.pp-unavailable p{color:#8a9bb5;font-size:13px;line-height:1.55;margin:4px 0}
+.pp-sample{color:#8a9bb5;font-size:12px;line-height:1.6;margin-top:14px}
+.pp-slip-remove{background:none;border:0;color:#ff6b6b;cursor:pointer;font-weight:900;margin-left:6px}
+.pp-clear-slip{background:transparent!important;border:1px solid rgba(255,255,255,.2)!important;color:#eef4f1!important;margin-top:8px}
+@media(max-width:520px){.pp-market-row{grid-template-columns:1fr auto auto}.pp-market-name{grid-column:1/-1}}
+
+#topPicksContainer{padding:2px 14px 14px}
