@@ -250,7 +250,10 @@ function isSafeTwoOddsMarket(key) {
   if (/^bb_(winner_(home|away)|spread_(home|away)_[+-]|total_under_|team_total_(home|away)_under_|h1_total_under_)/.test(key)) return true;
   // Tennis safe legs: strong winner / +1.5 sets (win a set) /
   // under a high total-games line. First-set legs excluded (volatile).
-  return /^tn_(winner_(home|away)|set_hcap_(home|away)_\+1\.5|total_games_under_)/.test(key);
+  if (/^tn_(winner_(home|away)|set_hcap_(home|away)_\+1\.5|total_games_under_)/.test(key)) return true;
+  // Darts safe legs: strong winner / plus leg handicap / under a
+  // high total-legs line. 180s/checkout legs never exist (no data).
+  return /^dt_(winner_(home|away)|leg_hcap_(home|away)_\+|total_legs_under_)/.test(key);
 }
 
 function generateTwoOdds(allMarkets, options = {}) {

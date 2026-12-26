@@ -9,6 +9,8 @@
 // Quarters (player props unavailable, labelled, never invented).
 // Tennis: Winner, Set/Game Handicap, Total Games, Sets, 1st Set
 // (aces unavailable, labelled, never invented).
+// Darts: Winner, Leg Handicap, Total Legs (180s + 1st-leg
+// checkout unavailable — no free data, labelled, never invented).
 // Odds labelled bookmaker vs model-fair. No fake $ anywhere.
 // ==========================================================
 
@@ -52,7 +54,7 @@ window.normalizePicks = function normalizePicks(raw) {
   if (!raw) return [];
   const groups = ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time',
     'winner', 'spread', 'first_half', 'quarters',
-    'set_handicap', 'total_games', 'sets', 'first_set'];
+    'set_handicap', 'total_games', 'sets', 'first_set', 'leg_handicap', 'total_legs'];
   const out = [];
   const push = (pick, group) => {
     const probPct = parseFloat(pick.adjustedProbability != null
@@ -69,6 +71,9 @@ window.normalizePicks = function normalizePicks(raw) {
         : String(pick.marketKey||'').startsWith('tn_sets') ? 'sets'
         : String(pick.marketKey||'').startsWith('tn_first_set') ? 'first_set'
         : String(pick.marketKey||'').startsWith('tn_winner') ? 'winner'
+        : String(pick.marketKey||'').startsWith('dt_leg_hcap') ? 'leg_handicap'
+        : String(pick.marketKey||'').startsWith('dt_total_legs') ? 'total_legs'
+        : String(pick.marketKey||'').startsWith('dt_winner') ? 'winner'
         : String(pick.marketKey||'').startsWith('bb_q') ? 'quarters'
         : String(pick.marketKey||'').startsWith('bb_h1') ? 'first_half'
         : String(pick.marketKey||'').startsWith('bb_spread') ? 'spread'
@@ -94,7 +99,7 @@ window.normalizePicks = function normalizePicks(raw) {
       expectedHomeGoals: pick.expectedHomeGoals,
       expectedAwayGoals: pick.expectedAwayGoals,
       expectedHomePoints: pick.expectedHomePoints,
-      expectedGames: pick.expectedGames, tournament: pick.tournament,
+      expectedGames: pick.expectedGames, expectedLegs: pick.expectedLegs, tournament: pick.tournament, stage: pick.stage,
       expectedAwayPoints: pick.expectedAwayPoints,
       homeForm: pick.homeForm, awayForm: pick.awayForm,
     });
@@ -177,7 +182,7 @@ function populateDashboardWithRealData() {
     set('featuredOdds', featured.odds
       ? `${oddsLabel(featured)} odds: ${featured.odds.toFixed(2)}` : 'Odds: —');
     set('featuredTime', `📅 ${ko.date} · ${ko.times}`);
-    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League', NBA: '🏀 NBA', NCAAB: '🏀 NCAA', ATP: '🎾 ATP Tennis', WTA: '🎾 WTA Tennis' };
+    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League', NBA: '🏀 NBA', NCAAB: '🏀 NCAA', ATP: '🎾 ATP Tennis', WTA: '🎾 WTA Tennis', PDC: '🎯 PDC Darts' };
     set('featuredVenue', compNames[window.currentCompetition] || '🏟 ' + window.currentCompetition);
   }
 
@@ -299,6 +304,8 @@ const MARKET_SECTIONS = [
   ['total_games', 'Total Games Over / Under'],
   ['sets', 'Sets Over / Under'],
   ['first_set', '1st Set Winner'],
+  ['leg_handicap', 'Leg Handicap'],
+  ['total_legs', 'Total Legs Over / Under'],
   ['spread', 'Spread Handicap'],
   ['first_half', '1st Half (derived from pace)'],
   ['quarters', 'Quarters (derived from pace)'],
@@ -333,6 +340,8 @@ window.renderTopPicks = function renderTopPicks() {
       ? ['winner', 'spread', 'totals', 'team_totals', 'first_half', 'quarters']
       : window.currentSport === 'tennis'
         ? ['winner', 'set_handicap', 'total_games', 'sets', 'first_set']
+      : window.currentSport === 'darts'
+        ? ['winner', 'leg_handicap', 'total_legs']
         : ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time'];
     const sections = MARKET_SECTIONS.filter(([g]) => sectionOrder.includes(g))
       .sort((a, b) => sectionOrder.indexOf(a[0]) - sectionOrder.indexOf(b[0]))
@@ -354,12 +363,16 @@ window.renderTopPicks = function renderTopPicks() {
       ? { player_props: 'Unavailable — no real player-prop data on the free plan. Never invented.' }
       : window.currentSport === 'tennis'
         ? { aces: 'Unavailable — no real ace/double-fault data on the free plan. Never invented.' }
+      : window.currentSport === 'darts'
+        ? { total_180s: 'Unavailable — no real 180s data on the free plan. Never invented.',
+            first_leg_checkout: 'Unavailable — no real 1st-leg checkout data on the free plan. Never invented.' }
         : {
           corners: 'Unavailable — no real corner data on the free plan. Never invented.',
           goal_kicks: 'Unavailable — no real goal-kick data on the free plan. Never invented.',
         });
     const unavailTitle = window.currentSport === 'basketball' ? 'Player Props'
-      : window.currentSport === 'tennis' ? 'Aces · Double Faults' : 'Corners · Goal Kicks';
+      : window.currentSport === 'tennis' ? 'Aces · Double Faults'
+      : window.currentSport === 'darts' ? '180s · 1st Leg Checkout Under 40.5' : 'Corners · Goal Kicks';
     const unavailHtml = Object.values(unavail).map(t => `<p>${ppEsc(t)}</p>`).join('');
     card.innerHTML = `
       <button class="match-header pp-match-head" aria-expanded="${idx === 0}">
@@ -376,6 +389,8 @@ window.renderTopPicks = function renderTopPicks() {
           ${head.expectedHomeGoals != null ? `· xG ${head.expectedHomeGoals} – ${head.expectedAwayGoals}` : ''}
           ${head.expectedHomePoints != null ? `· Expected points ${head.expectedHomePoints} – ${head.expectedAwayPoints}` : ''}
           ${head.expectedGames != null ? `· Expected games ${head.expectedGames}` : ''}
+          ${head.expectedLegs != null ? `· Expected legs ${head.expectedLegs}` : ''}
+          ${head.stage ? `· ${ppEsc(head.stage)}` : ''}
           ${head.tournament ? `· ${ppEsc(head.tournament)}` : ''}
           · Odds labelled Bookmaker (real price) or Model fair (1 ÷ probability).</p>
       </div>`;
