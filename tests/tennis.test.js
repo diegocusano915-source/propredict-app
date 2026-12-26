@@ -228,7 +228,7 @@ test("UI: tennis sections wired, no fake $, asset version bumped", () => {
   assert.ok(picksJs.includes("Aces"));
   assert.ok(!/Your stake|Potential Return/.test(picksJs));
   const index = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
-  assert.ok(index.includes("picks.js?v=tennis-20261226"));
+  assert.match(index, /picks\.js\?v=[a-z]+-20261226/); // version bumped per sport PR
   const server = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
   assert.ok(server.includes('sport === "tennis"'));
 });
