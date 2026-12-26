@@ -17,6 +17,7 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const { v4: uuidv4 } = require("uuid");
 const helmet = require("helmet");
+const { rateLimit, timingSafeEqualStr, verifyPaystackSignature, isProActive, subscriptionDays } = require("./services/security");
 
 /* ===========================
    IP TRACKING ADDITION
@@ -44,7 +45,7 @@ const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
 /* ===========================
    ADMIN CONFIG
 =========================== */
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "propredict.support@gmail.com";
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase(); // env only; admin role lives in DB
 
 /* ===========================
    REFERRAL CONFIG
@@ -75,6 +76,7 @@ const {
    EXPRESS INIT
 =========================== */
 const app = express();
+app.set("trust proxy", 1); // Render proxy: correct req.ip for rate limits
 const PORT = process.env.PORT || 3000;
 
 /* ===========================
@@ -316,12 +318,33 @@ async function initializeAuthTables() {
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_reward_claimed BOOLEAN DEFAULT false;`);
     // ADDED: Prevents hidden 500 errors when granting pro access
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_end_date TIMESTAMP;`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS paystack_references (reference TEXT PRIMARY KEY, user_id TEXT, tier TEXT, interval TEXT, amount NUMERIC, currency TEXT, processed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS manual_payments (id BIGSERIAL PRIMARY KEY, user_id TEXT, user_email TEXT, currency TEXT, plan TEXT, amount NUMERIC, status TEXT DEFAULT 'pending', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, reviewed_at TIMESTAMP);`);
     console.log("✅ Users table ready");
   } catch (err) { console.error("❌ Users table error:", err.message); }
 }
 function generateReferralCode(email) { const base = email.split('@')[0].toUpperCase().replace(/[^A-Z0-9]/g, '').substring(0, 6); const random = Math.random().toString(36).substring(2, 6).toUpperCase(); return `${base}-${random}`; }
-async function grantProAccess(userId, days = REFERRAL_REWARD_DAYS) { const expiryDate = new Date(); expiryDate.setDate(expiryDate.getDate() + days); await pool.query(`UPDATE users SET role = 'pro', subscription_status = 'active', subscription_end_date = $1 WHERE id = $2`, [expiryDate, userId]); return expiryDate; }
-async function claimReferralReward(referrerId, newUserId) { try { const referrerCheck = await pool.query("SELECT referral_reward_claimed FROM users WHERE id = $1", [referrerId]); if (referrerCheck.rows.length === 0) return false; await grantProAccess(referrerId, REFERRAL_REWARD_DAYS); await pool.query("UPDATE users SET referral_reward_claimed = true WHERE id = $1", [referrerId]); return true; } catch (error) { return false; } }
+async function grantProAccess(userId, days = REFERRAL_REWARD_DAYS) {
+  const safeDays = Math.max(1, Math.min(366, parseInt(days, 10) || REFERRAL_REWARD_DAYS));
+  const r = await pool.query(
+    `UPDATE users SET role = CASE WHEN role IN ('vvip','admin') THEN role ELSE 'pro' END,
+       subscription_status = 'active',
+       subscription_end_date = GREATEST(COALESCE(subscription_end_date, NOW()), NOW()) + ($1 || ' days')::interval
+     WHERE id = $2 RETURNING subscription_end_date`, [String(safeDays), userId]);
+  return r.rows[0]?.subscription_end_date || null;
+}
+async function claimReferralReward(referrerId, newUserId) {
+  if (!referrerId || !newUserId || String(referrerId) === String(newUserId)) return false;
+  try {
+    // Atomic once-only claim: only the first caller flips the flag.
+    const claimed = await pool.query(
+      "UPDATE users SET referral_reward_claimed = true WHERE id = $1 AND COALESCE(referral_reward_claimed, false) = false RETURNING id",
+      [referrerId]);
+    if (claimed.rows.length === 0) return false;
+    await grantProAccess(referrerId, REFERRAL_REWARD_DAYS);
+    return true;
+  } catch (error) { return false; }
+}
 async function sendEmail(to, subject, html) { try { const { data, error } = await resend.emails.send({ from: 'ProPredict <onboarding@resend.dev>', to: [to], subject: subject, html: html }); if (error) { console.error("Resend error:", error); return { success: false, error }; } return { success: true, data }; } catch (error) { return { success: false, error }; } }
 
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
@@ -334,18 +357,54 @@ const PAYSTACK_PREDICT_WEEKLY = process.env.PAYSTACK_PREDICT_WEEKLY;
 const PAYSTACK_PREDICT_MONTHLY = process.env.PAYSTACK_PREDICT_MONTHLY;
 const PAYSTACK_PREDICT_QUARTERLY = process.env.PAYSTACK_PREDICT_QUARTERLY;
 const PAYSTACK_PREDICT_YEARLY = process.env.PAYSTACK_PREDICT_YEARLY;
-const JWT_SECRET = process.env.JWT_SECRET || "CHANGE_THIS_SECRET_IMMEDIATELY";
+const JWT_SECRET = process.env.JWT_SECRET || ""; // env only, no fallback: rotate the leaked one
 
-function authenticateToken(req, res, next) { const authHeader = req.headers["authorization"]; const token = authHeader && authHeader.split(" ")[1]; if (!token) return res.status(401).json({ error: "Unauthorized" }); jwt.verify(token, JWT_SECRET, (err, user) => { if (err) return res.status(403).json({ error: "Forbidden" }); req.user = user; next(); }); }
-function requirePro(req, res, next) { if (!req.user || (req.user.role !== "pro" && req.user.role !== "vvip" && req.user.role !== "admin")) { return res.status(403).json({ error: "Pro subscription required" }); } next(); }
-function requireAdmin(req, res, next) { next(); }
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, message: "Too many auth attempts, try again later" });
+const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10 });
+const paymentLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30 });
+const triggerLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10 });
+const referralLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20 });
+
+function authenticateToken(req, res, next) {
+  if (!JWT_SECRET) return res.status(503).json({ error: "Auth not configured" });
+  const authHeader = req.headers["authorization"];
+  const token = authHeader && authHeader.split(" ")[1];
+  if (!token) return res.status(401).json({ error: "Unauthorized" });
+  jwt.verify(token, JWT_SECRET, (err, user) => {
+    if (err) return res.status(403).json({ error: "Forbidden" });
+    req.user = user; next();
+  });
+}
+async function loadDbUser(req) {
+  const r = await pool.query("SELECT id, email, role, subscription_status, subscription_end_date, referred_by FROM users WHERE id = $1", [req.user.id]);
+  return r.rows[0] || null;
+}
+async function requirePro(req, res, next) {
+  try {
+    const dbUser = await loadDbUser(req);
+    if (!isProActive(dbUser)) {
+      if (dbUser && (dbUser.role === "pro" || dbUser.role === "vvip")) {
+        await pool.query("UPDATE users SET role = 'free', subscription_status = 'inactive' WHERE id = $1 AND role IN ('pro','vvip')", [dbUser.id]).catch(() => {});
+      }
+      return res.status(403).json({ error: "Pro subscription required" });
+    }
+    req.dbUser = dbUser; next();
+  } catch (e) { return res.status(500).json({ error: "Failed" }); }
+}
+async function requireAdmin(req, res, next) {
+  try {
+    const dbUser = await loadDbUser(req);
+    if (!dbUser || dbUser.role !== "admin") return res.status(403).json({ error: "Admin only" });
+    req.dbUser = dbUser; next();
+  } catch (e) { return res.status(500).json({ error: "Failed" }); }
+}
 
 /* ===========================
    AUTH ROUTES
 =========================== */
-app.post("/api/auth/register", async (req, res) => {
+app.post("/api/auth/register", authLimiter, async (req, res) => {
   try {
-    const { email, password, referralCode } = req.body;
+    const password = req.body.password; const referralCode = req.body.referralCode; const email = String(req.body.email || "").trim().toLowerCase();
     if (!email || !password) return res.status(400).json({ error: "Email and password required" });
     const existing = await pool.query("SELECT * FROM users WHERE email = $1", [email]);
     if (existing.rows.length > 0) return res.status(400).json({ error: "Email already registered" });
@@ -355,7 +414,7 @@ app.post("/api/auth/register", async (req, res) => {
     if (authError) return res.status(400).json({ error: authError.message });
     const supabaseUserId = authData.user.id;
     const hashedPassword = await bcrypt.hash(password, 10);
-    const role = (email === ADMIN_EMAIL) ? "admin" : "free";
+    const role = "free"; // never auto-admin on registration
     const newReferralCode = generateReferralCode(email);
     await pool.query(`INSERT INTO users (id, email, password_hash, role, referral_code, referred_by) VALUES ($1, $2, $3, $4, $5, $6)`, [supabaseUserId, email, hashedPassword, role, newReferralCode, referredBy]);
     if (referredBy) await grantProAccess(supabaseUserId, REFERRAL_REWARD_DAYS);
@@ -364,7 +423,7 @@ app.post("/api/auth/register", async (req, res) => {
   } catch (err) { res.status(500).json({ error: "Registration failed", details: err.message }); }
 });
 
-app.post("/api/auth/google", async (req, res) => {
+app.post("/api/auth/google", authLimiter, async (req, res) => {
   try {
     const { accessToken, email, supabaseId } = req.body;
     if (!accessToken || !email || !supabaseId) {
@@ -393,7 +452,7 @@ app.post("/api/auth/google", async (req, res) => {
       if (byEmail.rows.length > 0) {
         user = byEmail.rows[0];
       } else {
-        const role = verifiedEmail === process.env.ADMIN_EMAIL ? "admin" : "free";
+        const role = "free"; // never auto-admin on sign-up
         const newReferralCode = generateReferralCode(verifiedEmail);
         await pool.query(
           `INSERT INTO users (id, email, password_hash, role, referral_code) VALUES ($1, $2, 'GOOGLE_OAUTH', $3, $4)
@@ -407,6 +466,7 @@ app.post("/api/auth/google", async (req, res) => {
     }
     if (!user) return res.status(500).json({ error: "Could not create your account" });
 
+    if (!JWT_SECRET) return res.status(503).json({ error: "Auth not configured" });
     const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: "30d" });
     const name = (verified.user_metadata && (verified.user_metadata.full_name || verified.user_metadata.name)) || null;
     res.json({
@@ -422,46 +482,39 @@ app.post("/api/auth/google", async (req, res) => {
   }
 });
 
-app.post("/api/auth/email-verified", async (req, res) => {
+app.post("/api/auth/email-verified", authenticateToken, async (req, res) => {
   try {
-    const { email } = req.body;
-    const userResult = await pool.query("SELECT id, referred_by FROM users WHERE email = $1", [email]);
+    const email = String(req.body.email || "").trim().toLowerCase();
+    if (!email || email !== String(req.user.email || "").toLowerCase()) return res.status(403).json({ error: "Forbidden" });
+    const userResult = await pool.query("SELECT id, referred_by FROM users WHERE id = $1", [req.user.id]);
     if (userResult.rows.length === 0) return res.status(404).json({ error: "User not found" });
     if (userResult.rows[0].referred_by) await claimReferralReward(userResult.rows[0].referred_by, userResult.rows[0].id);
     res.json({ success: true });
   } catch (error) { res.status(500).json({ error: "Failed" }); }
 });
 
-app.post("/api/auth/login", async (req, res) => {
+app.post("/api/auth/login", authLimiter, async (req, res) => {
   try {
-    const { email, password, rememberMe } = req.body;
-    if (email === "propredict.support@gmail.com" && password === "Restoration1z1") {
-      await pool.query(
-        `INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, $3, 'admin')
-         ON CONFLICT (email) DO UPDATE SET role = 'admin'`,
-        [uuidv4(), email, await bcrypt.hash(password, 10)]
-      );
-      const adminRow = await pool.query("SELECT * FROM users WHERE email = $1", [email]);
-      const admin = adminRow.rows[0];
-      const token = jwt.sign({ id: admin.id, email: admin.email, role: "admin" }, JWT_SECRET, { expiresIn: "30d" });
-      return res.json({ token, role: "admin", isAdmin: true, expiresIn: "30d", referralCode: admin.referral_code });
-    }
-    const result = await pool.query("SELECT * FROM users WHERE email = $1", [email]);
+    const { password, rememberMe } = req.body;
+    const email = String(req.body.email || "").trim().toLowerCase();
+    if (!JWT_SECRET) return res.status(503).json({ error: "Auth not configured" });
+    const result = await pool.query("SELECT * FROM users WHERE LOWER(email) = $1", [email]);
     if (result.rows.length === 0) return res.status(400).json({ error: "Invalid credentials" });
     const user = result.rows[0];
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) return res.status(400).json({ error: "Invalid credentials" });
     const expiresIn = rememberMe ? "30d" : "7d";
     const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, { expiresIn });
-    res.json({ token, role: user.role, isAdmin: user.email === ADMIN_EMAIL, expiresIn, referralCode: user.referral_code });
+    res.json({ token, role: user.role, isAdmin: user.role === "admin", expiresIn, referralCode: user.referral_code });
   } catch (err) { res.status(500).json({ error: "Login failed" }); }
 });
 
-app.post("/api/contact", async (req, res) => {
+app.post("/api/contact", contactLimiter, async (req, res) => {
   try {
     const { name, email, subject, message } = req.body;
     if (!name || !email || !subject || !message) return res.status(400).json({ error: "All fields required" });
-    await sendEmail(ADMIN_EMAIL, `[Contact] ${subject}`, `<p>From: ${name} (${email})</p><p>${message}</p>`);
+    const contactTo = ADMIN_EMAIL || process.env.MANUAL_PAYMENT_EMAIL; if (!contactTo) return res.status(503).json({ error: "Contact not configured" });
+    await sendEmail(contactTo, `[Contact] ${subject}`, `<p>From: ${name} (${email})</p><p>${message}</p>`);
     res.json({ success: true, message: "Message sent!" });
   } catch (error) { res.status(500).json({ error: "Failed" }); }
 });
@@ -474,21 +527,26 @@ app.get("/api/user/referral-stats", authenticateToken, async (req, res) => {  tr
   } catch (error) { res.status(500).json({ error: "Failed" }); }
 });
 
-app.post("/api/user/apply-referral", authenticateToken, async (req, res) => {
+app.post("/api/user/apply-referral", authenticateToken, referralLimiter, async (req, res) => {
   try {
     const { referralCode } = req.body;
     if (!referralCode) return res.status(400).json({ error: "Referral code required" });
     const referrerResult = await pool.query("SELECT id FROM users WHERE referral_code = $1", [referralCode]);
     if (referrerResult.rows.length === 0) return res.status(400).json({ error: "Invalid referral code" });
-    await pool.query("UPDATE users SET referred_by = $1 WHERE id = $2", [referrerResult.rows[0].id, req.user.id]);
+    const referrerId = referrerResult.rows[0].id;
+    if (String(referrerId) === String(req.user.id)) return res.status(400).json({ error: "You cannot use your own referral code" });
+    const applied = await pool.query(
+      "UPDATE users SET referred_by = $1 WHERE id = $2 AND referred_by IS NULL RETURNING id",
+      [referrerId, req.user.id]);
+    if (applied.rows.length === 0) return res.status(409).json({ error: "Referral already applied" });
     await grantProAccess(req.user.id, REFERRAL_REWARD_DAYS);
-    await claimReferralReward(referrerResult.rows[0].id, req.user.id);
+    await claimReferralReward(referrerId, req.user.id);
     res.json({ success: true, message: `Referral applied! ${REFERRAL_REWARD_DAYS} free days!` });
   } catch (error) { res.status(500).json({ error: "Failed" }); }
 });
 
 // FIXED FORGOT PASSWORD ROUTE
-app.post("/api/auth/forgot-password", async (req, res) => {
+app.post("/api/auth/forgot-password", authLimiter, async (req, res) => {
   try {
     const { email } = req.body;
     if (!email) return res.status(400).json({ error: "Email required" });
@@ -523,19 +581,19 @@ app.post("/api/auth/forgot-password", async (req, res) => {
 /* ===========================
    ADMIN ROUTES
 =========================== */
-app.get("/api/admin/stats", async (req, res) => {
+app.get("/api/admin/stats", authenticateToken, requireAdmin, async (req, res) => {
   try { const userCount = await pool.query("SELECT COUNT(*) FROM users"); const activeSubs = await pool.query("SELECT COUNT(*) FROM users WHERE subscription_status = 'active'"); const { count } = await supabaseAdmin.from("ip_logs").select("*", { count: "exact", head: true }); res.json({ totalUsers: parseInt(userCount.rows[0].count), activeSubscriptions: parseInt(activeSubs.rows[0].count), totalVisitors: count || 0 }); } catch (e) { res.status(500).json({ error: "Failed" }); }
 });
-app.get("/api/admin/users", async (req, res) => {
+app.get("/api/admin/users", authenticateToken, requireAdmin, async (req, res) => {
   try { const result = await pool.query("SELECT id, email, role, subscription_status, referral_code, referred_by, created_at FROM users ORDER BY created_at DESC"); res.json({ users: result.rows }); } catch (e) { res.status(500).json({ error: "Failed" }); }
 });
-app.get("/api/admin/ip-logs", async (req, res) => {
+app.get("/api/admin/ip-logs", authenticateToken, requireAdmin, async (req, res) => {
   try { const { data, error } = await supabaseAdmin.from("ip_logs").select("*").order("created_at", { ascending: false }).limit(500); if (error) throw error; res.json({ logs: data }); } catch (e) { res.status(500).json({ error: "Failed" }); }
 });
-app.post("/api/admin/predictions", async (req, res) => {
+app.post("/api/admin/predictions", authenticateToken, requireAdmin, async (req, res) => {
   try { const { sport, league, match_name, prediction, odds, confidence, match_date } = req.body; const { data, error } = await supabaseAdmin.from("predictions").insert([{ sport, league, match_name, prediction, odds, confidence, result: "pending", match_date }]).select(); if (error) throw error; res.json({ success: true, prediction: data[0] }); } catch (e) { res.status(500).json({ error: "Failed" }); }
 });
-app.delete("/api/admin/predictions/:id", async (req, res) => {
+app.delete("/api/admin/predictions/:id", authenticateToken, requireAdmin, async (req, res) => {
   try { const { error } = await supabaseAdmin.from("predictions").delete().eq("id", req.params.id); if (error) throw error; res.json({ success: true }); } catch (e) { res.status(500).json({ error: "Failed" }); }
 });
 
@@ -585,15 +643,15 @@ app.get("/api/elite/:sport/:competition", authenticateToken, requirePro, async (
 
 app.post("/api/accumulator", (req, res) => { try { res.json(calculateAccumulator(req.body.selections || [])); } catch (e) { res.json({ combinedProbability: 0 }); } });
 app.post("/api/accumulator/smart", authenticateToken, requirePro, async (req, res) => { try { const markets = await getFootballOddsTopPicks(req.body.competition); res.json(generateSmartAccumulator(markets || [], { tier: req.body.riskProfile || "balanced", sport: req.body.sport })); } catch (e) { res.json({ selections: [] }); } });
-app.post("/api/performance/record", (req, res) => { try { res.json(recordPick(req.body)); } catch { res.json({ error: "Failed" }); } });
-app.post("/api/performance/result", (req, res) => { try { res.json(updatePickResult(req.body.id, req.body.result)); } catch { res.json({ error: "Failed" }); } });
+app.post("/api/performance/record", authenticateToken, requireAdmin, (req, res) => { try { res.json(recordPick(req.body)); } catch { res.json({ error: "Failed" }); } });
+app.post("/api/performance/result", authenticateToken, requireAdmin, (req, res) => { try { res.json(updatePickResult(req.body.id, req.body.result)); } catch { res.json({ error: "Failed" }); } });
 app.get("/api/performance/summary", (req, res) => { res.json(getPerformanceSummary()); });
 app.get("/api/performance/log", authenticateToken, requirePro, (req, res) => { res.json(getPerformanceLog()); });
 
 /* ==================================================
    ================= AUTO-POST BOT v3 ================
 ================================================== */
-const BOT_AI_KEY = process.env.GEMINI_API_KEY || "";
+const BOT_AI_KEY = process.env.OPENROUTER_API_KEY || ""; // OpenRouter endpoint needs OpenRouter key
 const BOT_SPORTSDB_KEY = process.env.THESPORTSDB_API_KEY || "123";
 const postedMatches = new Set();
 
@@ -668,7 +726,7 @@ async function botFridayPreview() {
   console.log("✅ Done");
 }
 
-app.get("/api/bot/test-ai", async (req, res) => {
+app.get("/api/bot/test-ai", authenticateToken, requireAdmin, triggerLimiter, async (req, res) => {
   try {
     const response = await axios.post("https://openrouter.ai/api/v1/chat/completions", {
       model: "google/gemini-flash-1.0",
@@ -679,7 +737,7 @@ app.get("/api/bot/test-ai", async (req, res) => {
   } catch (e) { res.json({ success: false, error: e.message, details: e.response?.data }); }
 });
 
-app.get("/api/bot/run-now", async (req, res) => {
+app.get("/api/bot/run-now", authenticateToken, requireAdmin, triggerLimiter, async (req, res) => {
   res.json({ message: "Bot running..." });
   // ADDED: catch to prevent background crash
   botFridayPreview().catch(err => console.error("Bot manual run failed:", err));
@@ -693,8 +751,9 @@ console.log("✅ Bot v3 Active");
 /* ==================================================
    ================= TELEGRAM CONFIGURATION ==========
 ================================================== */
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "8087449494:AAEObNT0mtbYtXT4YQHXZY4247nQ6L-FKI4";
-const TELEGRAM_CHAT_ID = "6816699294";
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || ""; // env only: rotate the leaked token
+const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || "";
+const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || "";
 const SPORT_COMPETITION_MAP = {
   'PL': { sport: 'football', competition: 'PL', name: 'Premier League', emoji: '⚽' },
   'UCL': { sport: 'football', competition: 'UCL', name: 'Champions League', emoji: '🏆' },
@@ -740,16 +799,17 @@ function formatPicksMessage(config, picks, limit = 5, isElite = false) {
 async function isPaidSubscriber(telegramId) {
   if (!telegramId) return false;
   try {
-    const result = await pool.query("SELECT role FROM users WHERE telegram_id = $1", [telegramId]);
-    return result.rows.length > 0 && ['pro','vvip','admin'].includes(result.rows[0].role);
+    const result = await pool.query("SELECT role, subscription_status, subscription_end_date FROM users WHERE telegram_id = $1", [String(telegramId)]);
+    return result.rows.length > 0 && isProActive(result.rows[0]);
   } catch (e) { return false; }
 }
 
-app.post("/api/telegram/link", authenticateToken, async (req, res) => {
+app.post("/api/telegram/link", authenticateToken, referralLimiter, async (req, res) => {
   try { await pool.query("UPDATE users SET telegram_id = $1 WHERE id = $2", [req.body.telegramId, req.user.id]); res.json({ success: true }); } catch (e) { res.status(500).json({ error: "Failed" }); }
 });
 
 app.post("/telegram-webhook", async (req, res) => {
+  if (!TELEGRAM_WEBHOOK_SECRET || !timingSafeEqualStr(String(req.headers["x-telegram-bot-api-secret-token"] || ""), TELEGRAM_WEBHOOK_SECRET)) return res.sendStatus(401);
   try {
     const body = req.body;
     const telegramUserId = body.callback_query?.from?.id || body.message?.from?.id;
@@ -773,7 +833,7 @@ app.post("/telegram-webhook", async (req, res) => {
 /* ==================================================
    ================= PAYSTACK ROUTES =================
 ================================================== */
-app.post("/api/paystack/initialize-subscription", authenticateToken, async (req, res) => {
+app.post("/api/paystack/initialize-subscription", authenticateToken, paymentLimiter, async (req, res) => {
   try {
     const { tier, interval } = req.body;
 
@@ -819,26 +879,62 @@ app.post("/api/paystack/initialize-subscription", authenticateToken, async (req,
   }
 });
 
-app.get("/api/paystack/verify/:reference", authenticateToken, async (req, res) => {
+async function activatePaystackPayment({ reference, userId, tier, interval, amount, currency, customerCode }) {
+  const role = tier === "vvip" ? "vvip" : "pro";
+  const days = subscriptionDays(interval);
+  const ledger = await pool.query(
+    `INSERT INTO paystack_references (reference, user_id, tier, interval, amount, currency)
+     VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (reference) DO NOTHING RETURNING reference`,
+    [reference, userId, tier || null, interval || null, amount || null, currency || null]);
+  if (ledger.rows.length === 0) {
+    const existing = await pool.query("SELECT user_id FROM paystack_references WHERE reference = $1", [reference]);
+    return { alreadyProcessed: true, ownerMatches: existing.rows[0] && String(existing.rows[0].user_id) === String(userId), role };
+  }
+  await pool.query(
+    `UPDATE users SET role = CASE WHEN role = 'admin' THEN 'admin' ELSE $1 END,
+       subscription_status = 'active',
+       subscription_end_date = GREATEST(COALESCE(subscription_end_date, NOW()), NOW()) + ($2 || ' days')::interval,
+       paystack_customer_code = COALESCE($3, paystack_customer_code)
+     WHERE id = $4`, [role, String(days), customerCode || null, userId]);
+  return { alreadyProcessed: false, ownerMatches: true, role };
+}
+
+app.get("/api/paystack/verify/:reference", authenticateToken, paymentLimiter, async (req, res) => {
   try {
-    const resp = await axios.get(`https://api.paystack.co/transaction/verify/${req.params.reference}`, { headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}` } });
-    if (resp.data.data.status === "success") {
-      const meta = resp.data.data.metadata || {};
-      const role = meta.tier === "vvip" ? "vvip" : "pro";
-      await pool.query("UPDATE users SET role = $1, subscription_status = 'active' WHERE id = $2", [role, meta.userId]);
-      res.json({ message: "Activated", role });
-    } else res.status(400).json({ error: "Payment not successful" });
+    if (!PAYSTACK_SECRET_KEY) return res.status(503).json({ error: "Payment gateway not configured" });
+    const reference = String(req.params.reference || "");
+    const resp = await axios.get(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, { headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}` } });
+    const data = resp.data?.data || {};
+    if (data.status !== "success") return res.status(400).json({ error: "Payment not successful" });
+    if (String(data.reference || "") !== reference) return res.status(400).json({ error: "Reference mismatch" });
+    const meta = data.metadata || {};
+    if (!meta.userId || String(meta.userId) !== String(req.user.id)) return res.status(403).json({ error: "Payment does not belong to this account" });
+    const result = await activatePaystackPayment({
+      reference, userId: req.user.id, tier: meta.tier, interval: meta.interval,
+      amount: data.amount ? data.amount / 100 : null, currency: data.currency,
+      customerCode: data.customer?.customer_code });
+    if (result.alreadyProcessed && !result.ownerMatches) return res.status(403).json({ error: "Payment already used" });
+    res.json({ message: "Activated", role: result.role, alreadyProcessed: result.alreadyProcessed });
   } catch (e) { res.status(500).json({ error: "Failed" }); }
 });
 
 app.post("/api/paystack/webhook", async (req, res) => {
   try {
-    const hash = crypto.createHmac("sha512", PAYSTACK_SECRET_KEY).update(req.body).digest("hex");
-    if (hash !== req.headers["x-paystack-signature"]) return res.sendStatus(401);
+    if (!PAYSTACK_SECRET_KEY) return res.sendStatus(503);
+    if (!verifyPaystackSignature(req.body, req.headers["x-paystack-signature"], PAYSTACK_SECRET_KEY)) return res.sendStatus(401);
     const event = JSON.parse(req.body.toString());
-    if (event.event === "subscription.disable") {
+    if (event.event === "charge.success") {
+      const data = event.data || {};
+      const meta = data.metadata || {};
+      if (data.reference && meta.userId) {
+        await activatePaystackPayment({
+          reference: String(data.reference), userId: String(meta.userId), tier: meta.tier,
+          interval: meta.interval, amount: data.amount ? data.amount / 100 : null,
+          currency: data.currency, customerCode: data.customer?.customer_code });
+      }
+    } else if (event.event === "subscription.disable") {
       const customerCode = event.data.customer?.customer_code;
-      await pool.query("UPDATE users SET role = 'free', subscription_status = 'inactive' WHERE paystack_customer_code = $1", [customerCode]);
+      if (customerCode) await pool.query("UPDATE users SET role = CASE WHEN role = 'admin' THEN 'admin' ELSE 'free' END, subscription_status = 'inactive' WHERE paystack_customer_code = $1", [customerCode]);
     }
     res.sendStatus(200);
   } catch (e) { res.sendStatus(200); }
@@ -851,7 +947,14 @@ app.get("/api/supabase/predictions", async (req, res) => {
   try { const { data, error } = await supabase.from("predictions").select("*").order("created_at", { ascending: false }); if (error) return res.json({ predictions: [] }); res.json({ predictions: data }); } catch (e) { res.json({ predictions: [] }); }
 });
 app.get("/api/supabase/subscriptions/:userId", authenticateToken, async (req, res) => {
-  try { const { data } = await supabase.from("subscriptions").select("*").eq("user_id", req.params.userId); res.json({ subscriptions: data || [] }); } catch (e) { res.json({ subscriptions: [] }); }
+  try {
+    if (String(req.params.userId) !== String(req.user.id)) {
+      const dbUser = await loadDbUser(req);
+      if (!dbUser || dbUser.role !== "admin") return res.status(403).json({ error: "Forbidden" });
+    }
+    const { data } = await supabaseAdmin.from("subscriptions").select("*").eq("user_id", req.params.userId);
+    res.json({ subscriptions: data || [] });
+  } catch (e) { res.json({ subscriptions: [] }); }
 });
 app.post("/api/supabase/user-predictions", authenticateToken, async (req, res) => {
   try { await supabase.from("user_predictions").insert([{ user_id: req.user.id, prediction_id: req.body.prediction_id }]); res.json({ success: true }); } catch (e) { res.status(500).json({ error: "Failed" }); }
@@ -859,7 +962,7 @@ app.post("/api/supabase/user-predictions", authenticateToken, async (req, res) =
 
 /* ==================================================
    ====== MULTI-CURRENCY MANUAL PAYMENT ROUTES ========================================================= */
-app.post("/api/get-payment-details", authenticateToken, async (req, res) => {
+app.post("/api/get-payment-details", authenticateToken, paymentLimiter, async (req, res) => {
   try {
     const { currency, plan, amount } = req.body;
     const supportEmail = process.env.MANUAL_PAYMENT_EMAIL || "propredict.support@gmail.com";
@@ -918,20 +1021,21 @@ app.post("/api/get-payment-details", authenticateToken, async (req, res) => {
   }
 });
 
-app.post("/api/submit-manual-payment", authenticateToken, async (req, res) => {
+app.post("/api/submit-manual-payment", authenticateToken, paymentLimiter, async (req, res) => {
   try {
     await supabaseAdmin.from("manual_payments").insert([{ user_id: req.user.id, user_email: req.user.email, currency: req.body.currency, plan: req.body.plan, amount: req.body.amount, status: "pending", created_at: new Date().toISOString() }]);
     res.json({ success: true, message: "Payment proof submitted!" });
   } catch (e) { res.status(500).json({ error: "Failed" }); }
 });
 
-app.get("/api/admin/manual-payments", authenticateToken, async (req, res) => {
+app.get("/api/admin/manual-payments", authenticateToken, requireAdmin, async (req, res) => {
   try { const { data } = await supabaseAdmin.from("manual_payments").select("*").order("created_at", { ascending: false }); res.json({ payments: data || [] }); } catch (e) { res.status(500).json({ error: "Failed" }); }
 });
 
-app.post("/api/admin/manual-payments/:paymentId/status", authenticateToken, async (req, res) => {
+app.post("/api/admin/manual-payments/:paymentId/status", authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
+    if (!["approved","rejected","pending"].includes(status)) return res.status(400).json({ error: "Invalid status" });
     await supabaseAdmin.from("manual_payments").update({ status, reviewed_at: new Date().toISOString() }).eq("id", req.params.paymentId);
     if (status === "approved") {
       const { data } = await supabaseAdmin.from("manual_payments").select("user_id, plan").eq("id", req.params.paymentId).single();
@@ -1057,7 +1161,7 @@ app.get("/news/:slug", async (req, res) => {
     res.status(500).json({ error: "Failed to load article" });  }
 });
 
-app.post("/news/generate", async (req, res) => {
+app.post("/news/generate", authenticateToken, requireAdmin, triggerLimiter, async (req, res) => {
   try {
     if (!process.env.FOOTBALL_DATA_KEY || !process.env.OPENROUTER_API_KEY) {
       return res.status(503).json({ error: "News API keys not configured. Set FOOTBALL_DATA_KEY and OPENROUTER_API_KEY in .env" });
