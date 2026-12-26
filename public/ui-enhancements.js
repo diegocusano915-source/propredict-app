@@ -141,7 +141,7 @@
     const banner = getOrCreateTopPickBanner();
     if (!banner || !topPicksContainer) return;
 
-    const firstMatch = topPicksContainer.querySelector(".match-accordion");
+    const firstMatch = topPicksContainer.querySelector(".pp-match-card, .match-accordion");
     if (!firstMatch) {
       banner.style.display = "none";
       banner.innerHTML = "";
@@ -247,55 +247,24 @@
   // - Never touches dropdowns/competition/sport
   // ==========================================================
 
-  function checkDataState() {
-
-    // Wait a bit for core script.js to render
+  function checkDataState(attempt = 0) {
+    // Core picks.js owns #topPicksContainer. This layer only sets
+    // the badge — it must NEVER overwrite rendered matches (the old
+    // one-shot check looked for a retired CSS class and replaced
+    // real match cards with an "API limits" error after 1.5s).
     setTimeout(() => {
-
-      // If user is not logged in or protected app is not visible,
-      // do not override any containers (prevents login/logout conflicts)
       if (!isLoggedInByStorage() || !isProtectedAppVisible()) {
-        // Keep badge neutral when locked
         setAPIStatus("limited");
         return;
       }
-
-      const hasData =
-        !!(topPicksContainer && topPicksContainer.querySelector(".match-accordion"));
-
-      if (!hasData) {
-        setAPIStatus("error");
-
-        // Only render empty state if container is currently empty or showing skeleton/loading.
-        // This avoids fighting your core app messages.
-        if (topPicksContainer && !topPicksContainer.querySelector(".match-accordion")) {
-          renderEmptyState(
-            topPicksContainer,
-            "Live match data could not be loaded due to API limits. Please try again later or upgrade access."
-          );
-        }
-
-        // Do NOT spam warnings into other areas; keep them as-is.
-        // Just ensure they aren't stuck on skeleton if core didn't render.
-        if (teamAnalysisContainer && teamAnalysisContainer.querySelector(".skeleton-card")) {
-          teamAnalysisContainer.innerHTML = `<div class="empty-state">No analysis data yet</div>`;
-        }
-
-        if (marketOptionsContainer && marketOptionsContainer.querySelector(".skeleton-card")) {
-          marketOptionsContainer.innerHTML = `<div class="empty-state">Markets will appear here</div>`;
-        }
-
-        if (accumulatorSelections && accumulatorSelections.querySelector(".skeleton-card")) {
-          accumulatorSelections.innerHTML = `<div class="empty-state">Build your accumulator here</div>`;
-        }
-
-      } else {
-        setAPIStatus("live");
-      }
-
-      renderTopPickOfTheDay();
-
-    }, 1500);
+      const hasData = !!(topPicksContainer &&
+        topPicksContainer.querySelector(".pp-match-card, .match-accordion"));
+      if (hasData) { setAPIStatus("live"); renderTopPickOfTheDay(); return; }
+      // Picks may still be loading from cache/API: keep checking a
+      // few times before calling it limited. No container writes.
+      if (attempt < 4) { checkDataState(attempt + 1); return; }
+      setAPIStatus("limited");
+    }, attempt === 0 ? 1500 : 3000);
   }
 
   // ==========================================================
@@ -328,7 +297,7 @@
 
     // Only show skeletons when user is actually in protected app (prevents flicker on guest landing)
     if (isLoggedInByStorage() && isProtectedAppVisible()) {
-      renderSkeleton(topPicksContainer);
+      // topPicksContainer is owned by picks.js — no skeleton wipe.
       renderSkeleton(teamAnalysisContainer);
       renderSkeleton(marketOptionsContainer);
       // accumulatorSelections is rendered by core; don't force skeleton there

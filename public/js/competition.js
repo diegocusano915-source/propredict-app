@@ -22,35 +22,15 @@ window.updateCompetitionOptions = function updateCompetitionOptions() {
 
   if (window.currentSport === "football") {
 
+    // Freemium data plan: only leagues the free API actually
+    // serves. Paid/other codes used to error and burn quota.
     window.addOption("PL", "Premier League");
     window.addOption("PD", "La Liga");
     window.addOption("SA", "Serie A");
     window.addOption("BL1", "Bundesliga");
     window.addOption("FL1", "Ligue 1");
+    window.addOption("ELC", "Championship");
 
-    // Secondary leagues
-    window.addOption("EFL", "EFL Championship");
-    window.addOption("BL2", "Bundesliga 2");
-    window.addOption("SB", "Serie B");
-    window.addOption("FL2", "Ligue 2");
-    window.addOption("SD", "Segunda Division");
-
-    // Added leagues
-    window.addOption("SPL", "Saudi Pro League");
-    window.addOption("J1", "Japan J-League");
-    window.addOption("CSL", "Chinese Super League");
-
-    // European competitions
-    window.addOption("UCL", "UEFA Champions League");
-    window.addOption("UEL", "UEFA Europa League");
-    window.addOption("UECL", "UEFA Conference League");
-
-    // International
-    window.addOption("WC", "FIFA World Cup");
-    window.addOption("EURO", "UEFA Euro");
-
-    // Others
-    window.addOption("ALLS", "Sweden Allsvenskan");
   } else if (window.currentSport === "basketball") {
     window.addOption("NBA", "NBA");
     window.addOption("WNBA", "WNBA");

@@ -1,4 +1,5 @@
 const { getCache, setCache } = require("../services/multiSportCache");
+const { persistentCache } = require("../services/persistentCache");
 
 const BASE_URL = "https://api.the-odds-api.com/v4/sports";
 
@@ -191,38 +192,52 @@ async function getFootballOddsTopPicks(competition) {
 /* Best real bookmaker prices per match for value calculation.
    Returns [{ homeTeam, awayTeam, prices: { home_win, draw, away_win,
    over_2.5, under_2.5 } }] — prices only, no probabilities invented. */
-async function getFootballBookmakerOdds(competition) {
+const oddsInFlight = new Map();
+
+/* Persistent (memory/file/Supabase) + stale-on-error: The Odds API
+   free credits are precious, so prices are cached 12h and stale
+   prices (up to 7 days) beat burning credits or losing value data.
+   On any failure with no cache we return [] and the model shows
+   labelled model-fair odds — never invented bookmaker prices. */
+async function getFootballBookmakerOdds(competition, deps = {}) {
+  const cache = deps.cache || persistentCache;
   const cacheKey = `football-bookmaker-odds-${competition}`;
-  const cached = getCache(cacheKey); // 6h cache: protect free Odds API credits
-  if (cached) return cached;
-  const apiKey = process.env.ODDS_API_KEY;
-  if (!apiKey) return [];
-  const sportKey = mapCompetitionToSportKey(competition);
-  const data = await safeRequest(`${BASE_URL}/${sportKey}/odds`, {
-    apiKey, regions: "uk,eu", markets: "h2h,totals", oddsFormat: "decimal"
-  });
-  if (!Array.isArray(data)) return [];
-  const mapped = data.map(game => {
-    const prices = {};
-    for (const bookmaker of game.bookmakers || []) {
-      for (const market of bookmaker.markets || []) {
-        for (const outcome of market.outcomes || []) {
-          let key = null;
-          if (market.key === "h2h") {
-            key = outcome.name === game.home_team ? "home_win"
-                : outcome.name === game.away_team ? "away_win"
-                : outcome.name === "Draw" ? "draw" : null;
-          } else if (market.key === "totals" && outcome.point === 2.5) {
-            key = outcome.name === "Over" ? "over_2.5" : outcome.name === "Under" ? "under_2.5" : null;
+  const entry = await cache.get(cacheKey);
+  if (entry && !entry.stale) return entry.data;
+  if (oddsInFlight.has(cacheKey)) return oddsInFlight.get(cacheKey);
+  const task = (async () => {
+    const apiKey = process.env.ODDS_API_KEY;
+    if (!apiKey) return entry ? entry.data : [];
+    const sportKey = mapCompetitionToSportKey(competition);
+    const data = await safeRequest(`${BASE_URL}/${sportKey}/odds`, {
+      apiKey, regions: "uk,eu", markets: "h2h,totals", oddsFormat: "decimal"
+    });
+    if (!Array.isArray(data)) return entry ? entry.data : [];
+    const mapped = data.map(game => {
+      const prices = {};
+      for (const bookmaker of game.bookmakers || []) {
+        for (const market of bookmaker.markets || []) {
+          for (const outcome of market.outcomes || []) {
+            let key = null;
+            if (market.key === "h2h") {
+              key = outcome.name === game.home_team ? "home_win"
+                  : outcome.name === game.away_team ? "away_win"
+                  : outcome.name === "Draw" ? "draw" : null;
+            } else if (market.key === "totals" && outcome.point === 2.5) {
+              key = outcome.name === "Over" ? "over_2.5" : outcome.name === "Under" ? "under_2.5" : null;
+            }
+            if (key && (!prices[key] || outcome.price > prices[key])) prices[key] = outcome.price;
           }
-          if (key && (!prices[key] || outcome.price > prices[key])) prices[key] = outcome.price;
         }
       }
-    }
-    return { homeTeam: game.home_team, awayTeam: game.away_team, prices };
-  });
-  setCache(cacheKey, mapped);
-  return mapped;
+      return { homeTeam: game.home_team, awayTeam: game.away_team, prices };
+    });
+    await cache.set(cacheKey, mapped, 12 * 3600 * 1000);
+    return mapped;
+  })();
+  oddsInFlight.set(cacheKey, task);
+  task.then(() => oddsInFlight.delete(cacheKey), () => oddsInFlight.delete(cacheKey));
+  return task;
 }
 
 module.exports = {

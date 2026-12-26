@@ -1,14 +1,16 @@
 /**
  * ProPredict News Data Service
  * Fetches REAL match data from football-data.org (FREE tier: 10 req/min)
- * Covers 12 major leagues across Europe + more
+ * Covers the top-5 leagues only (freemium budget: every extra
+ * league is another API call competing with the picks engine)
  * 
  * Required env vars:
  *   FOOTBALL_DATA_KEY - Free API key from football-data.org (no credit card needed)
  *   OPENROUTER_API_KEY - OpenRouter key for AI content generation
  */
 
-const axios = require('axios');
+const { footballData } = require('./footballDataClient');
+const { persistentCache } = require('./persistentCache');
 
 const BASE = 'https://api.football-data.org/v4';
 
@@ -22,60 +24,33 @@ const LEAGUES = [
   { code: 'BL1', name: 'Bundesliga',         country: 'Germany', flag: '\ud83c\udde9\ud83c\uddea', priority: 1 },
   { code: 'FL1', name: 'Ligue 1',            country: 'France',  flag: '\ud83c\uddeb\ud83c\uddf7', priority: 1 },
   // Secondary leagues
-  { code: 'ELC', name: 'Championship',       country: 'England', flag: '\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc77\udb40\udc7c', priority: 2 },
-  { code: 'DED', name: 'Eredivisie',         country: 'Netherlands', flag: '\ud83c\uddf3\ud83c\uddf1', priority: 2 },
-  { code: 'PPL', name: 'Primeira Liga',      country: 'Portugal', flag: '\ud83c\uddf5\ud83c\uddf9', priority: 2 },
   // Rest of world
-  { code: 'BSA', name: 'Serie A (Brazil)',   country: 'Brazil',  flag: '\ud83c\udde7\ud83c\uddf7', priority: 3 },
 ];
 
-// Cache to stay under 10 req/min
-const cache = new Map();
-const CACHE_TTL = 4 * 60 * 60 * 1000; // 4 hours
-
-function cacheKey(type, ...args) {
-  return `${type}:${args.join(':')}`;
-}
-
-// Rate limiter: max 8 requests per 60 seconds (under 10/min limit)
-const requestTimes = [];
-async function rateLimit() {
-  const now = Date.now();
-  const windowStart = now - 60000;
-  // Clean old entries
-  while (requestTimes.length > 0 && requestTimes[0] < windowStart) {
-    requestTimes.shift();
-  }
-  if (requestTimes.length >= 8) {
-    const waitMs = 60000 - (now - requestTimes[0]) + 500;
-    console.log(`  \u23f3 Rate limit: waiting ${Math.ceil(waitMs / 1000)}s...`);
-    await new Promise(resolve => setTimeout(resolve, waitMs));
-  }
-  requestTimes.push(Date.now());
-}
+/* Shared queue + persistent cache: news no longer competes with
+   the picks engine for the 10 req/min free quota. Responses are
+   cached 12h (memory/file/Supabase); on 429 or upstream error we
+   serve stale cache (up to 7 days) instead of failing the run. */
+const CACHE_TTL = 12 * 60 * 60 * 1000;
+const MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
 async function apiGet(endpoint) {
-  const key = cacheKey('fd', endpoint);
-  const cached = cache.get(key);
-  if (cached && (Date.now() - cached.ts) < CACHE_TTL) {
-    return cached.data;
+  const key = `news-fd:${endpoint}`;
+  const entry = await persistentCache.get(key);
+  if (entry && !entry.stale) return entry.data;
+  try {
+    const [pathname, query] = endpoint.split('?');
+    const params = Object.fromEntries(new URLSearchParams(query || ''));
+    const data = await footballData.get(pathname, params);
+    await persistentCache.set(key, data, CACHE_TTL);
+    return data;
+  } catch (e) {
+    if (entry && entry.ageMs <= MAX_STALE_MS) {
+      console.log(`  ♻️ Serving stale cached data for ${pathname} (${e.rateLimited ? 'rate limited' : 'upstream error'})`);
+      return entry.data;
+    }
+    throw e;
   }
-
-  await rateLimit();
-
-  const response = await axios.get(`${BASE}${endpoint}`, {
-    headers: { 'X-Auth-Token': process.env.FOOTBALL_DATA_KEY }
-  });
-
-  if (response.status === 429) {
-    console.error('  \u26a0\ufe0f Rate limited by football-data.org, waiting 60s...');
-    await new Promise(resolve => setTimeout(resolve, 61000));
-    return apiGet(endpoint); // Retry once
-  }
-
-  const result = response.data;
-  cache.set(key, { data: result, ts: Date.now() });
-  return result;
 }
 
 /**
@@ -324,6 +299,7 @@ function pickBestMatches(fixtures, count) {
  */
 async function enrichMatchData(matches) {
   const enriched = [];
+  matches = matches.slice(0, 4); // freemium cap: max 4 H2H calls per run
 
   for (const match of matches) {
     try {
@@ -343,11 +319,10 @@ async function enrichMatchData(matches) {
  */
 async function getLeagueContext(leagueCode) {
   try {
-    const [standings, topScorers] = await Promise.all([
-      getStandings(leagueCode),
-      getTopScorers(leagueCode)
-    ]);
-    return { standings, topScorers };
+    // Freemium: standings only — the scorers call doubled the
+    // per-league cost for minor article colour.
+    const standings = await getStandings(leagueCode);
+    return { standings, topScorers: [] };
   } catch (err) {
     console.error(`League context failed for ${leagueCode}: ${err.message}`);
     return { standings: [], topScorers: [] };
