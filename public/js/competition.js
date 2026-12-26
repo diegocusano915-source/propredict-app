@@ -32,9 +32,9 @@ window.updateCompetitionOptions = function updateCompetitionOptions() {
     window.addOption("ELC", "Championship");
 
   } else if (window.currentSport === "basketball") {
+    // Basketball: NBA + NCAA only (real freemium data, cached).
     window.addOption("NBA", "NBA");
-    window.addOption("WNBA", "WNBA");
-    window.addOption("NCAAB", "NCAAB");
+    window.addOption("NCAAB", "NCAA");
   } else if (window.currentSport === "nfl") {
     window.addOption("NFL", "NFL");
   } else if (window.currentSport === "nhl") {

@@ -691,12 +691,12 @@ app.get("/api/top-picks/:sport/:competition", async (req, res) => {
 });
 
 app.get("/api/elite/:sport/:competition", authenticateToken, requirePro, async (req, res) => {
-  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballTopPicks(competition); else picks = []; res.json({ sport, competition, elitePicks: picks || [] }); } catch (e) { res.json({ elitePicks: [] }); }
+  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballTopPicks(competition); else if (sport === "basketball") picks = await getBasketballTopPicks(competition); else picks = []; res.json({ sport, competition, elitePicks: picks || [] }); } catch (e) { res.json({ elitePicks: [] }); }
 });
 
 app.post("/api/accumulator", (req, res) => { try { res.json(calculateAccumulator(req.body.selections || [])); } catch (e) { res.json({ combinedProbability: 0 }); } });
-app.post("/api/accumulator/smart", authenticateToken, requirePro, async (req, res) => { try { const markets = await getFootballTopPicks(req.body.competition || "PL"); res.json(generateSmartAccumulator(markets || {}, { tier: req.body.riskProfile || "balanced", sport: req.body.sport })); } catch (e) { res.json({ selections: [] }); } });
-app.post("/api/accumulator/two-odds", authenticateToken, async (req, res) => { try { const markets = await getFootballTopPicks(req.body.competition || "PL"); res.json(generateTwoOdds(markets || {}, {})); } catch (e) { res.json({ selections: [], reason: "Could not load real fixtures." }); } });
+app.post("/api/accumulator/smart", authenticateToken, requirePro, async (req, res) => { try { const markets = req.body.sport === "basketball" ? await getBasketballTopPicks(req.body.competition || "NBA") : await getFootballTopPicks(req.body.competition || "PL"); res.json(generateSmartAccumulator(markets || {}, { tier: req.body.riskProfile || "balanced", sport: req.body.sport })); } catch (e) { res.json({ selections: [] }); } });
+app.post("/api/accumulator/two-odds", authenticateToken, async (req, res) => { try { const markets = req.body.sport === "basketball" ? await getBasketballTopPicks(req.body.competition || "NBA") : await getFootballTopPicks(req.body.competition || "PL"); res.json(generateTwoOdds(markets || {}, {})); } catch (e) { res.json({ selections: [], reason: "Could not load real fixtures." }); } });
 app.post("/api/performance/record", authenticateToken, requireAdmin, (req, res) => { try { res.json(recordPick(req.body)); } catch { res.json({ error: "Failed" }); } });
 app.post("/api/performance/result", authenticateToken, requireAdmin, (req, res) => { try { res.json(updatePickResult(req.body.id, req.body.result)); } catch { res.json({ error: "Failed" }); } });
 app.get("/api/performance/summary", (req, res) => { res.json(getPerformanceSummary()); });

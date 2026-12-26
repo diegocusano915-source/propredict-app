@@ -240,6 +240,16 @@ const SAFE_TWO_ODDS_MARKETS = new Set([
   "ht_over_0.5", "ht_under_1.5",
 ]);
 
+/* Basketball safe legs: winner / easier spread side / under a high
+   total / under a high team total / 1st-half under. Probability and
+   sample filters below still decide — a market name alone is never
+   "safe", and combined probability stays the honest product. */
+function isSafeTwoOddsMarket(key) {
+  if (!key) return false;
+  if (SAFE_TWO_ODDS_MARKETS.has(key)) return true;
+  return /^bb_(winner_(home|away)|spread_(home|away)_[+-]|total_under_|team_total_(home|away)_under_|h1_total_under_)/.test(key);
+}
+
 function generateTwoOdds(allMarkets, options = {}) {
   const target = options.target || 2.0;
   const minOdds = options.minOdds || 1.85;
@@ -257,7 +267,7 @@ function generateTwoOdds(allMarkets, options = {}) {
     if (!Array.isArray(picks)) continue;
     for (const pick of picks) {
       const probability = extractProbability(pick);
-      if (!pick.marketKey || !SAFE_TWO_ODDS_MARKETS.has(pick.marketKey)) continue;
+      if (!isSafeTwoOddsMarket(pick.marketKey)) continue;
       if (probability < minLegProb || probability > 95) continue;
       if (pick.sampleSize != null && pick.sampleSize < 6) continue; // thin data, not safe
       const odds = parseFloat(pick.odds);
@@ -314,5 +324,6 @@ module.exports = {
   calculateAccumulator,
   generateSmartAccumulator,
   generateTwoOdds,
-  SAFE_TWO_ODDS_MARKETS
+  SAFE_TWO_ODDS_MARKETS,
+  isSafeTwoOddsMarket
 };
