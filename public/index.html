@@ -37,9 +37,13 @@
        crossorigin="anonymous"></script>
   
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="styles-v2.css">
-  <link rel="stylesheet" href="styles-ui.css">
+  <link rel="stylesheet" href="styles.css?v=emerald-20261226">
+  <link rel="stylesheet" href="styles-v2.css?v=emerald-20261226">
+  <link rel="stylesheet" href="styles-ui.css?v=emerald-20261226">
+  <link rel="stylesheet" href="home-emerald.css?v=emerald-20261226">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   
   <style>
     .beta-countdown-banner {
@@ -324,18 +328,7 @@
 
 <body class="sportsbook-layout">
 
-  <div class="beta-countdown-banner" id="betaCountdownBanner">
-    <div class="banner-content">
-      <div class="banner-segment"><span class="emoji">🧪</span><span>BETA ACTIVE NOW</span></div>
-      <span class="banner-separator">•</span>
-      <div class="banner-segment highlight"><span class="emoji">📱</span><span>APK Coming Soon</span></div>
-      <span class="banner-separator">•</span>
-      <div class="banner-segment"><span class="emoji">🚀</span><span>Full Launch Oct 20, 2026</span></div>
-      <span class="banner-separator">•</span>
-      <div class="banner-segment countdown" id="countdownSegment"><span class="emoji">⏳</span><span><span class="days-number" id="daysRemaining">187</span> DAYS REMAINING</span></div>
-      <span class="banner-inquiry">📧 Inquiries: <a href="mailto:propredict.support@gmail.com">propredict.support@gmail.com</a></span>
-      <div class="banner-close" id="closeBannerBtn">✕</div>
-    </div>
+  <div class="emerald-banner" id="emeraldBanner"><span class="msg" id="rotmsg">⚽ Real model. No fake odds.</span><div class="dots" id="rotdots"></div></div>
   </div>
 
   <div class="beast-loading-overlay" id="beastLoadingOverlay">
@@ -389,85 +382,58 @@
   </header>
 
   <main id="appRoot">
-    <section id="guestLanding" class="guest-landing">
-      <div class="guest-hero-card">
-        <div class="guest-badge">Multi-Sport AI Betting Intelligence</div>
-        <h2 class="guest-title">AI-Powered Sports Predictions</h2>
-        <p class="guest-description">ProPredict uses advanced neural networks and machine learning algorithms to analyze thousands of data points across 10+ sports, delivering institutional-grade probability analysis and betting intelligence to everyday sports enthusiasts. Get access to smart match selections, accumulator tools, and real-time confidence scoring.</p>
-        <div class="guest-cta-row">
-          <button id="heroLoginBtn" class="btn-primary" data-i18n="header.login">Login</button>
-          <button id="heroRegisterBtn" class="btn-secondary" data-i18n="header.register">Create Free Account</button>
-        </div>
-        <div class="guest-feature-grid">
-          <div class="guest-feature-card"><h3>🎯 AI Top Picks</h3><p>Neural network ranked selections with confidence scoring and probability analysis.</p></div>
-          <div class="guest-feature-card"><h3>🧮 Accumulator Builder</h3><p>Build smarter betting slips with real-time combined probability calculations.</p></div>
-          <div class="guest-feature-card"><h3>📊 Market Analysis</h3><p>Comprehensive betting market options across Premier League, La Liga, Serie A and more.</p></div>
-          <div class="guest-feature-card"><h3>📈 Team Intelligence</h3><p>In-depth form analysis, strength metrics, and head-to-head comparisons.</p></div>
-        </div>
-      </div>
+    <section id="guestLanding" class="guest-landing"><div class="emerald-glow"></div><div class="emerald-wrap">
+<div class="emerald-hero emerald-reveal"><div>
+<span class="emerald-pill">● Real model · No fake odds</span>
+<h2>Football picks with <span>proof behind them.</span></h2>
+<p class="emerald-sub">Form, head-to-head, goals and Elo — turned into clear probabilities for every market. Confidence comes from the model, never invented.</p>
+<div class="emerald-cta"><button id="heroLoginBtn" class="emerald-btn">See Today's Picks</button><button id="heroRegisterBtn" class="emerald-btn ghost">Create Free Account</button></div>
+<p class="emerald-mini">Free to start · Graded public record · Responsible play</p></div>
+<div class="emerald-card"><div class="emerald-live"><span><span class="dot">●</span> ENGINE PREVIEW</span><span>SAMPLE</span></div>
+<div class="emerald-match"><div class="emerald-team">Arsenal</div><div class="emerald-vs">VS</div><div class="emerald-team">Chelsea</div></div>
+<div class="emerald-bar"><i class="h"></i><i class="d"></i><i class="a"></i></div>
+<div class="emerald-labels"><span>Home 54%</span><span>Draw 26%</span><span>Away 20%</span></div>
+<div class="emerald-pick"><b>Model lean: Over 2.5 goals</b><br><span class="emerald-muted">Probability, fair odds and value vs bookmaker price — shown before you decide.</span></div></div></div>
 
-      <!-- 🔥 NEW: Public Stats Section -->
-      <div class="public-content-section">
-        <div class="public-stats-row">
-          <div class="public-stat-card">
-            <div class="stat-number">10+</div>
-            <div class="stat-label">Sports Covered</div>
-          </div>
-          <div class="public-stat-card">
-            <div class="stat-number">50+</div>
-            <div class="stat-label">Leagues Tracked</div>
-          </div>
-          <div class="public-stat-card">
-            <div class="stat-number">24/7</div>
-            <div class="stat-label">AI Processing</div>
-          </div>
-          <div class="public-stat-card">
-            <div class="stat-number">Live</div>
-            <div class="stat-label">Graded Record Building</div>
-          </div>
-        </div>
+<div class="emerald-count emerald-reveal"><h2>🚀 FULL LAUNCH COUNTDOWN</h2>
+<div class="emerald-timer">
+<div class="emerald-unit"><b id="cdDays">400</b><span>DAYS</span></div>
+<div class="emerald-unit"><b id="cdHours">00</b><span>HOURS</span></div>
+<div class="emerald-unit"><b id="cdMins">00</b><span>MINUTES</span></div>
+<div class="emerald-unit"><b id="cdSecs">00</b><span>SECONDS</span></div></div>
+<p>Counting down in real time to launch day — <span id="cdTarget">30 January 2028</span> · <span id="daysRemaining">400</span> days remaining</p></div>
 
-        <!-- 🔥 NEW: How It Works Section -->
-        <h2 class="public-section-title">How ProPredict Works</h2>
-        <p class="public-section-subtitle">From raw data to actionable predictions in four steps</p>
-        <div class="public-how-it-works">
-          <div class="public-step-card">
-            <div class="step-icon">📡</div>
-            <h3>Data Collection</h3>
-            <p>We continuously gather real-time sports data from official APIs, historical databases, and betting market feeds across 50+ leagues worldwide.</p>
-          </div>
-          <div class="public-step-card">
-            <div class="step-icon">🧠</div>
-            <h3>AI Processing</h3>
-            <p>Our neural networks analyze team form, player statistics, head-to-head records, venue history, and market movements to identify patterns.</p>
-          </div>
-          <div class="public-step-card">
-            <div class="step-icon">📊</div>
-            <h3>Probability Analysis</h3>
-            <p>Each outcome receives a precise probability score with confidence levels, giving you transparent, data-backed insights for every prediction.</p>
-          </div>
-          <div class="public-step-card">
-            <div class="step-icon">🚀</div>
-            <h3>Smart Delivery</h3>
-            <p>Top picks are ranked and delivered to your dashboard with supporting data, helping you make informed, strategic decisions.</p>
-          </div>
-        </div>
+<section class="emerald-section"><div class="emerald-kicker">TODAY'S ENGINE PICKS</div><h2 class="big">Only picks the data supports.</h2>
+<p class="emerald-lead">Thin data means lower confidence — the engine says so honestly instead of dressing up a guess.</p>
+<div class="emerald-grid">
+<div class="emerald-tile"><div class="emerald-tag">1X2 · DOUBLE CHANCE</div><h3>Match result</h3><p>Home, draw, away probabilities from Poisson scorelines with Dixon–Coles correction.</p></div>
+<div class="emerald-tile"><div class="emerald-tag">GOALS MARKETS</div><h3>Over / Under &amp; BTTS</h3><p>Totals 0.5–4.5, both teams to score, and team totals from expected goals.</p></div>
+<div class="emerald-tile"><div class="emerald-tag">VALUE CHECK</div><h3>Fair odds vs bookmaker</h3><p>See where the price beats the model — and where it doesn't. No value, no push.</p></div>
+</div></section>
 
-        <!-- 🔥 NEW: News Preview Section — Dynamic Feed -->
-        <h2 class="public-section-title">Latest Football News</h2>
-        <p class="public-section-subtitle">Real data, real teams, real analysis — updated 3-4x per week across 20+ leagues</p>
-        <div class="public-blog-preview" id="news-feed-home">
-          <div class="public-blog-card" style="opacity:0.5">
-            <span class="blog-category">Loading...</span>
-            <h3>Fetching latest news</h3>
-            <p>Please wait while we load the latest articles.</p>
-          </div>
-        </div>
-        <div style="text-align:center;margin-top:20px">
-          <a href="/blog.html" style="color:#00f5ff;text-decoration:none;font-weight:700;font-size:0.95rem">View All News →</a>
-        </div>
-      </div>
-    </section>
+<section class="emerald-section"><div class="emerald-kicker">PUBLIC RECORD</div><h2 class="big">Building a graded record.</h2>
+<div class="emerald-record"><div class="emerald-tile"><div class="emerald-stat">W–L</div><p class="emerald-muted">Every published pick graded against the real result. Wins, losses, hit rate — public.</p></div>
+<div class="emerald-tile"><div class="emerald-stat">ROI</div><p class="emerald-muted">Tracked at real bookmaker odds, not model prices. No invented accuracy claims, ever.</p></div></div></section>
+
+<section class="emerald-section"><div class="emerald-kicker">MORE MARKETS</div><h2 class="big">Your markets, one engine.</h2>
+<div class="emerald-grid">
+<div class="emerald-tile"><div class="emerald-tag">FIRST HALF</div><h3>HT markets</h3><p>HT result and totals for fast-starting teams.</p></div>
+<div class="emerald-tile"><div class="emerald-tag">ACCA</div><h3>Accumulators</h3><p>Combined odds from real pick prices, same-match clashes removed.</p></div>
+<div class="emerald-tile"><div class="emerald-tag">NEWS</div><h3>Match news</h3><p>Previews and team news across 20+ leagues, updated through the week.</p></div>
+</div></section>
+
+<section class="emerald-section"><div class="emerald-kicker">LATEST FOOTBALL NEWS</div><h2 class="big">Real teams, real analysis.</h2>
+<div class="public-blog-preview" id="news-feed-home" style="margin-top:26px">
+<div class="public-blog-card" style="opacity:0.5"><span class="blog-category">Loading...</span><h3>Fetching latest news</h3><p>Please wait while we load the latest articles.</p></div></div>
+<div style="text-align:center;margin-top:20px"><a href="/blog.html" style="color:#00e5a0;text-decoration:none;font-weight:700">View All News →</a></div></section>
+
+<section class="emerald-section"><div class="emerald-kicker">PRICING</div><h2 class="big">Start free. Upgrade for depth.</h2>
+<div class="emerald-price"><div class="emerald-tile"><h3>Free</h3><div class="emerald-amt">$0</div><ul><li>Daily engine picks</li><li>Match probabilities</li><li>Football news</li></ul><a class="emerald-btn ghost" href="/pricing.html">Create Free Account</a></div>
+<div class="emerald-tile pro"><div class="emerald-tag">PRO</div><h3>Full analyst access</h3><div class="emerald-amt">Pro</div><ul><li>All markets + value alerts</li><li>Accumulator builder</li><li>Full record &amp; ROI history</li></ul><a class="emerald-btn" href="/pricing.html">Go Pro</a></div></div></section>
+
+<section class="emerald-section"><div class="emerald-tile" style="text-align:center;padding:34px"><h2 class="big">Trust is the product.</h2>
+<p class="emerald-lead" style="margin:auto">No sure wins. No fake streaks. Probabilities, proof and a public record — analysis to help you decide, never a promise. 18+ · Play responsibly.</p></div></section>
+</div></section>
     <section id="lockedNotice" class="locked-notice-card">
       <div class="locked-notice-content">
         <h3>Sign in to view picks, analysis and accumulators</h3>
@@ -679,8 +645,8 @@
   </footer>
 
   <!-- SCRIPTS -->
-  <script src="/js/i18n.js"></script>
-  <script src="/js/app-state.js"></script><script src="/js/helpers.js"></script><script src="/js/dom.js"></script><script src="/js/auth.js"></script><script src="/js/fetch-interceptor.js"></script><script src="/js/competition.js"></script><script src="/js/smart-builder.js"></script><script src="/js/picks.js"></script><script src="/js/accumulator.js"></script><script src="/js/performance.js"></script><script src="/js/teams.js"></script><script src="/js/safety-wrappers.js"></script><script src="/js/events-and-init.js"></script>
+  <script src="/js/i18n.js?v=emerald-20261226"></script>
+  <script src="/js/app-state.js?v=emerald-20261226"></script><script src="/js/helpers.js?v=emerald-20261226"></script><script src="/js/dom.js?v=emerald-20261226"></script><script src="/js/auth.js?v=emerald-20261226"></script><script src="/js/fetch-interceptor.js?v=emerald-20261226"></script><script src="/js/competition.js?v=emerald-20261226"></script><script src="/js/smart-builder.js?v=emerald-20261226"></script><script src="/js/picks.js?v=emerald-20261226"></script><script src="/js/accumulator.js?v=emerald-20261226"></script><script src="/js/performance.js?v=emerald-20261226"></script><script src="/js/teams.js?v=emerald-20261226"></script><script src="/js/safety-wrappers.js?v=emerald-20261226"></script><script src="/js/events-and-init.js?v=emerald-20261226"></script>
 
   <script>(function(){const p=document.getElementById('authPassword'),b=document.getElementById('passwordToggleBtn');if(p&&b)b.addEventListener('click',()=>{const t=p.getAttribute('type')==='password'?'text':'password';p.setAttribute('type',t);b.textContent=t==='password'?'👁️':'🙈';});})();</script>
   <script>(function(){const p=document.getElementById("authPassword"),s=document.getElementById("passwordStrength"),m=document.getElementById("switchAuthMode"),t=document.getElementById("authModalTitle");function e(v){let c=0;if(v.length>=8)c++;if(/[A-Z]/.test(v))c++;if(/[0-9]/.test(v))c++;if(/[^A-Za-z0-9]/.test(v))c++;if(c<=1)return{label:"Weak password",className:"password-strength strength-weak"};if(c<=3)return{label:"Medium password",className:"password-strength strength-medium"};return{label:"Strong password",className:"password-strength strength-strong"};}function u(){if(!p||!s)return;if(t&&!t.textContent.toLowerCase().includes("create")){s.textContent="";s.className="password-strength";return;}if(!p.value.trim()){s.textContent="Create a strong password for registration";s.className="password-strength strength-medium";return;}const r=e(p.value.trim());s.textContent=r.label;s.className=r.className;}p&&p.addEventListener("input",u);p&&p.addEventListener("focus",u);m&&m.addEventListener("click",()=>setTimeout(u,60));document.addEventListener("DOMContentLoaded",u);})();</script>
@@ -718,7 +684,7 @@
         function extractNameFromEmail(email) { if (!email) return null; const localPart = email.split('@')[0]; const junk = ['admin','info','support','contact','hello','test','user','mail','noreply','no-reply']; const words = localPart.split(/[._\-+]+/).map(function(w){ return w.replace(/\d+$/g,'').trim(); }).filter(function(w){ return w.length >= 2 && junk.indexOf(w.toLowerCase()) === -1; }); if (words.length === 0) return null; const cap = function(w){ return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); }; return words.slice(0,3).map(cap).join(' '); } function getAccountName() { try { const stored = localStorage.getItem('propredict_user'); if (stored) { const u = JSON.parse(stored); const n = u.name || u.fullName || u.display_name || u.displayName || u.firstName || null; if (n && String(n).trim().length >= 2) return String(n).trim(); } } catch (e) {} return extractNameFromEmail(getUserEmail()); }
         function getUserEmail() { try { const user = window.ppGetCurrentUser ? window.ppGetCurrentUser() : null; if (user && user.email) return user.email; const storedUser = localStorage.getItem('propredict_user'); if (storedUser) { const parsed = JSON.parse(storedUser); return parsed.email || null; } const token = localStorage.getItem('propredict_token') || localStorage.getItem('token'); if (token) { try { const payload = JSON.parse(atob(token.split('.')[1])); return payload.email || null; } catch (e) {} } } catch (e) {} return null; }
         function calculateRealStats() { try { const perfLog = window.ppGetPerformanceLog ? window.ppGetPerformanceLog() : []; if (!perfLog || perfLog.length === 0) return null; const settled = perfLog.filter(p => p.result === 'win' || p.result === 'loss'); const wins = settled.filter(p => p.result === 'win').length; const total = settled.length; if (total === 0) return null; const winRate = Math.round((wins / total) * 100); let totalStake = 0, totalReturn = 0; settled.forEach(p => { totalStake += p.stake || 1; if (p.result === 'win') totalReturn += (p.stake || 1) * (p.odds || 2); }); const roi = totalStake > 0 ? Math.round(((totalReturn - totalStake) / totalStake) * 100) : 0; const topPicks = window.ppGetTopPicks ? window.ppGetTopPicks() : []; const picksAvailable = topPicks.length; let topConfidence = 0; if (topPicks.length > 0) topConfidence = Math.max(...topPicks.map(p => p.confidence || 70)); return { winRate, roi, picksAvailable, topConfidence }; } catch (e) { return null; } }
-        const staticMessages = [{ emoji: '⚡', text: 'The algorithm is hungry today' },{ emoji: '🧠', text: 'Neural network primed and scanning' },{ emoji: '👁️', text: 'AI has its eyes on the fixtures' },{ emoji: '💭', text: 'Reading the market like a book' },{ emoji: '🎯', text: 'Precision mode: activated' },{ emoji: '💎', text: 'Value hiding in plain sight' },{ emoji: '🕵️', text: 'Bookmakers are sleeping on these picks' },{ emoji: '📈', text: 'Market inefficiencies detected' },{ emoji: '🔍', text: 'Edge detected across multiple leagues' },{ emoji: '🏆', text: 'Elite-tier selections locked in' },{ emoji: '🥇', text: 'Top pick confidence: solid' },{ emoji: '⚔️', text: 'Underdog alerts brewing' },{ emoji: '🎲', text: 'Smart money is moving. We see it.' },{ emoji: '🧮', text: 'Probability models updated in real-time' },{ emoji: '📐', text: 'Form curves trending upward' },{ emoji: '🔬', text: 'xG analysis complete across 5 leagues' },{ emoji: '🌙', text: 'The oracle has spoken' },{ emoji: '✨', text: 'Patterns emerge. We decode them.' },{ emoji: '🔮', text: 'Forecasting what others can\'t see' },{ emoji: '🧿', text: 'Your edge. Our obsession.' },{ emoji: '⚡', text: 'Trust the process. Trust the data.' }];
+        const staticMessages = [{ emoji: '⚽', text: 'Real model. No fake odds.' },{ emoji: '📊', text: 'Every pick graded in public' },{ emoji: '🧠', text: 'Form · Head-to-head · Elo · Expected goals' },{ emoji: '💎', text: 'Value check: fair odds vs bookmaker price' },{ emoji: '🎯', text: 'Confidence comes from the model and sample size' }];
         let tickerInterval = null, messageQueue = [], currentTickerIndex = 0;
         function buildMessageQueue() { const stats = calculateRealStats(); const queue = [...staticMessages]; if (stats) { if (stats.winRate) queue.push({ emoji: '🎯', text: `Your win rate: ${stats.winRate}%` }); if (stats.roi !== undefined) queue.push({ emoji: '📈', text: `Your ROI: ${stats.roi > 0 ? '+' : ''}${stats.roi}%` }); if (stats.picksAvailable) queue.push({ emoji: '📊', text: `${stats.picksAvailable} picks ready for today` }); if (stats.topConfidence) queue.push({ emoji: '🏆', text: `Top pick confidence: ${stats.topConfidence}%` }); } const topPicks = window.ppGetTopPicks ? window.ppGetTopPicks() : []; const picksCount = topPicks.length; if (picksCount) queue.push({ emoji: '💎', text: `${picksCount} model picks available` }); messageQueue = queue; }
         function rotateTicker() { if (!tickerBar || !tickerText) return; if (messageQueue.length === 0) buildMessageQueue(); const msg = messageQueue[currentTickerIndex % messageQueue.length]; if (tickerEmoji) tickerEmoji.textContent = msg.emoji; if (tickerText) { tickerText.style.opacity = '0'; setTimeout(() => { tickerText.textContent = msg.text; tickerText.style.opacity = '1'; }, 150); } currentTickerIndex++; }
@@ -760,20 +726,12 @@
   <!-- Theme Toggle -->
   <script>(function(){const b=document.getElementById('themeToggleBtn'),i=document.getElementById('themeIcon'),t=document.getElementById('themeText');if(!b)return;let c=localStorage.getItem('propredict_theme')||'dark';function a(th){const r=document.documentElement;if(th==='light'){r.style.setProperty('--bg-primary','#f5f7fa');r.style.setProperty('--text-primary','#1a1a2e');i.textContent='☀️';t.textContent=window.I18N?window.I18N.t('header.light'):'Light';}else{r.style.setProperty('--bg-primary','#0b1220');r.style.setProperty('--text-primary','#ffffff');i.textContent='🌙';t.textContent=window.I18N?window.I18N.t('header.dark'):'Dark';}localStorage.setItem('propredict_theme',th);c=th;}b.addEventListener('click',()=>{a(c==='dark'?'light':'dark');});a(c);})();</script>
 
-  <!-- BETA COUNTDOWN BANNER CONTROLLER -->
-  <script>
-    (function() {
-      function calculateDaysRemaining() { const today = new Date(); today.setHours(0, 0, 0, 0); const launchDate = new Date(2026, 9, 20); launchDate.setHours(0, 0, 0, 0); const diffTime = launchDate - today; const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); return diffDays > 0 ? diffDays : 0; }
-      function updateCountdown() { const daysElement = document.getElementById('daysRemaining'); if (daysElement) { const days = calculateDaysRemaining(); daysElement.textContent = days; if (days === 0) { const countdownSegment = document.getElementById('countdownSegment'); if (countdownSegment) { countdownSegment.innerHTML = '<span class="emoji">🎉</span><span>LAUNCH DAY!</span>'; countdownSegment.classList.add('launch-day'); } } } }
-      function initBannerDismiss() { const banner = document.getElementById('betaCountdownBanner'); const closeBtn = document.getElementById('closeBannerBtn'); if (!banner || !closeBtn) return; const dismissed = localStorage.getItem('beta_banner_dismissed'); const dismissTime = localStorage.getItem('beta_banner_dismiss_time'); if (dismissed === 'true' && dismissTime) { const dismissedDate = new Date(parseInt(dismissTime)); const now = new Date(); const daysSinceDismiss = Math.floor((now - dismissedDate) / (1000 * 60 * 60 * 24)); if (daysSinceDismiss < 7) { banner.classList.add('dismissed'); } else { localStorage.removeItem('beta_banner_dismissed'); localStorage.removeItem('beta_banner_dismiss_time'); } } closeBtn.addEventListener('click', () => { banner.classList.add('dismissed'); localStorage.setItem('beta_banner_dismissed', 'true'); localStorage.setItem('beta_banner_dismiss_time', Date.now().toString()); }); }
-      updateCountdown(); initBannerDismiss(); setInterval(updateCountdown, 60 * 60 * 1000);
-    })();
-  </script>
+  <script src="/js/home-emerald.js?v=emerald-20261226"></script>
 
   <div id='tawk_69dff5770092d61c3637ee24'></div>
   <script type="text/javascript">var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date(); (function(){ var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0]; s1.async=true; s1.src='https://embed.tawk.to/69dff5770092d61c3637ee24/1jmb0dl5h'; s1.charset='UTF-8'; s1.setAttribute('crossorigin','*'); s0.parentNode.insertBefore(s1,s0); })(); </script>
 
-  <script src="ui-enhancements.js"></script><script src="upgrade-ui.js"></script><script src="app-shell.js"></script>
+  <script src="ui-enhancements.js?v=emerald-20261226"></script><script src="upgrade-ui.js?v=emerald-20261226"></script><script src="app-shell.js?v=emerald-20261226"></script>
   <script>
   // Load news feed on homepage
   (async function loadNewsFeed() {
