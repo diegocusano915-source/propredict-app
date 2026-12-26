@@ -65,7 +65,7 @@ const { getMLBTopPicks } = require("./engines/mlbEngine");
 const { getTennisTopPicks } = require("./engines/tennisEngine");
 const { getDartsTopPicks } = require("./engines/dartsEngine");
 const { getTableTennisTopPicks } = require("./engines/tableTennisEngine");
-const { calculateAccumulator, generateSmartAccumulator } = require("./services/accumulatorEngine");
+const { calculateAccumulator, generateSmartAccumulator, generateTwoOdds } = require("./services/accumulatorEngine");
 const {
   recordPick,
   updatePickResult,
@@ -659,6 +659,7 @@ app.get("/api/elite/:sport/:competition", authenticateToken, requirePro, async (
 
 app.post("/api/accumulator", (req, res) => { try { res.json(calculateAccumulator(req.body.selections || [])); } catch (e) { res.json({ combinedProbability: 0 }); } });
 app.post("/api/accumulator/smart", authenticateToken, requirePro, async (req, res) => { try { const markets = await getFootballTopPicks(req.body.competition || "PL"); res.json(generateSmartAccumulator(markets || {}, { tier: req.body.riskProfile || "balanced", sport: req.body.sport })); } catch (e) { res.json({ selections: [] }); } });
+app.post("/api/accumulator/two-odds", authenticateToken, async (req, res) => { try { const markets = await getFootballTopPicks(req.body.competition || "PL"); res.json(generateTwoOdds(markets || {}, {})); } catch (e) { res.json({ selections: [], reason: "Could not load real fixtures." }); } });
 app.post("/api/performance/record", authenticateToken, requireAdmin, (req, res) => { try { res.json(recordPick(req.body)); } catch { res.json({ error: "Failed" }); } });
 app.post("/api/performance/result", authenticateToken, requireAdmin, (req, res) => { try { res.json(updatePickResult(req.body.id, req.body.result)); } catch { res.json({ error: "Failed" }); } });
 app.get("/api/performance/summary", (req, res) => { res.json(getPerformanceSummary()); });
