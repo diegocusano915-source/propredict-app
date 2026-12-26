@@ -93,3 +93,6 @@ body:has(#protectedApp:not(.hidden)) .header .controls{display:flex}
 @media(max-width:520px){.pp-market-row{grid-template-columns:1fr auto auto}.pp-market-name{grid-column:1/-1}}
 
 #topPicksContainer{padding:2px 14px 14px}
+
+.record-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.08);color:#cfe0d8;font-size:14px;text-align:left}
+.record-row b{color:#eef4f1;white-space:nowrap}
