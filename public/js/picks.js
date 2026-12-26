@@ -1,11 +1,12 @@
 // ==========================================================
-// ProPredict — Football picks (real engine data only)
-// Every match shows its real kickoff date + UK / US / Nigeria
-// times. Click a match to expand market sections: 1X2,
-// Double Chance, Over/Under, BTTS, Team Totals, Half Time.
-// Corners / goal kicks: unavailable on free data, labelled,
-// never invented. Odds are labelled bookmaker vs model-fair.
-// No fake $ stake / potential return anywhere.
+// ProPredict — Football + Basketball (NBA/NCAA) picks, real
+// engine data only. Every game shows its real date + UK / US /
+// Nigeria times. Click a game to expand market sections.
+// Football: 1X2, Double Chance, Over/Under, BTTS, Team Totals,
+// Half Time (corners/goal kicks unavailable, labelled).
+// Basketball: Winner, Spread, Game/Team Totals, 1st Half,
+// Quarters (player props unavailable, labelled, never invented).
+// Odds labelled bookmaker vs model-fair. No fake $ anywhere.
 // ==========================================================
 
 const FREE_PICKS_LIMIT = 3;
@@ -46,7 +47,8 @@ function oddsLabel(pick) {
 // ==========================================================
 window.normalizePicks = function normalizePicks(raw) {
   if (!raw) return [];
-  const groups = ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time'];
+  const groups = ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time',
+    'winner', 'spread', 'first_half', 'quarters'];
   const out = [];
   const push = (pick, group) => {
     const probPct = parseFloat(pick.adjustedProbability != null
@@ -58,7 +60,13 @@ window.normalizePicks = function normalizePicks(raw) {
       homeTeam: pick.homeTeam, awayTeam: pick.awayTeam,
       matchDate: pick.matchDate || '',
       competition: pick.competition || '',
-      group: group || pick.group || (String(pick.marketKey||'').startsWith('ht_') ? 'half_time'
+      group: group || pick.group || (String(pick.marketKey||'').startsWith('bb_q') ? 'quarters'
+        : String(pick.marketKey||'').startsWith('bb_h1') ? 'first_half'
+        : String(pick.marketKey||'').startsWith('bb_spread') ? 'spread'
+        : String(pick.marketKey||'').startsWith('bb_winner') ? 'winner'
+        : String(pick.marketKey||'').startsWith('bb_team_total') ? 'team_totals'
+        : String(pick.marketKey||'').startsWith('bb_total') ? 'totals'
+        : String(pick.marketKey||'').startsWith('ht_') ? 'half_time'
         : String(pick.marketKey||'').includes('_or_') ? 'double_chance'
         : String(pick.marketKey||'').startsWith('btts') ? 'btts'
         : /^(home|away)_(over|under)/.test(pick.marketKey||'') ? 'team_totals'
@@ -76,6 +84,8 @@ window.normalizePicks = function normalizePicks(raw) {
       sampleSize: pick.sampleSize != null ? pick.sampleSize : null,
       expectedHomeGoals: pick.expectedHomeGoals,
       expectedAwayGoals: pick.expectedAwayGoals,
+      expectedHomePoints: pick.expectedHomePoints,
+      expectedAwayPoints: pick.expectedAwayPoints,
       homeForm: pick.homeForm, awayForm: pick.awayForm,
     });
   };
@@ -157,7 +167,7 @@ function populateDashboardWithRealData() {
     set('featuredOdds', featured.odds
       ? `${oddsLabel(featured)} odds: ${featured.odds.toFixed(2)}` : 'Odds: —');
     set('featuredTime', `📅 ${ko.date} · ${ko.times}`);
-    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League' };
+    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League', NBA: '🏀 NBA', NCAAB: '🏀 NCAA' };
     set('featuredVenue', compNames[window.currentCompetition] || '🏟 ' + window.currentCompetition);
   }
 
@@ -246,7 +256,7 @@ window.ppGenerateTwoOdds = async function ppGenerateTwoOdds() {
     const res = await fetch('/api/accumulator/two-odds', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ competition: window.currentCompetition || 'PL' }),
+      body: JSON.stringify({ sport: window.currentSport || 'football', competition: window.currentCompetition || 'PL' }),
     });
     const data = await res.json();
     if (!data.selections || !data.selections.length) {
@@ -270,10 +280,14 @@ window.ppGenerateTwoOdds = async function ppGenerateTwoOdds() {
 const MARKET_SECTIONS = [
   ['h2h', '1X2 — Match Result'],
   ['double_chance', 'Double Chance'],
-  ['totals', 'Over / Under Goals'],
+  ['totals', 'Over / Under'],
   ['btts', 'Both Teams To Score'],
   ['team_totals', 'Team Totals'],
   ['half_time', 'Half Time'],
+  ['winner', 'Winner'],
+  ['spread', 'Spread Handicap'],
+  ['first_half', '1st Half (derived from pace)'],
+  ['quarters', 'Quarters (derived from pace)'],
 ];
 
 window.renderTopPicks = function renderTopPicks() {
@@ -301,7 +315,12 @@ window.renderTopPicks = function renderTopPicks() {
     const ko = window.ppFormatKickoff(head.matchDate);
     const card = document.createElement('div');
     card.className = 'match-card pp-match-card';
-    const sections = MARKET_SECTIONS.map(([group, title]) => {
+    const sectionOrder = window.currentSport === 'basketball'
+      ? ['winner', 'spread', 'totals', 'team_totals', 'first_half', 'quarters']
+      : ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time'];
+    const sections = MARKET_SECTIONS.filter(([g]) => sectionOrder.includes(g))
+      .sort((a, b) => sectionOrder.indexOf(a[0]) - sectionOrder.indexOf(b[0]))
+      .map(([group, title]) => {
       const rows = list.filter(p => p.group === group);
       if (!rows.length) return '';
       return `<div class="pp-market-section"><h4>${title}</h4>` + rows.map(p => {
@@ -315,10 +334,14 @@ window.renderTopPicks = function renderTopPicks() {
         </div>`;
       }).join('') + `</div>`;
     }).join('');
-    const unavail = window.ppUnavailableMarkets || {
-      corners: 'Unavailable — no real corner data on the free plan. Never invented.',
-      goal_kicks: 'Unavailable — no real goal-kick data on the free plan. Never invented.',
-    };
+    const unavail = window.ppUnavailableMarkets || (window.currentSport === 'basketball'
+      ? { player_props: 'Unavailable — no real player-prop data on the free plan. Never invented.' }
+      : {
+          corners: 'Unavailable — no real corner data on the free plan. Never invented.',
+          goal_kicks: 'Unavailable — no real goal-kick data on the free plan. Never invented.',
+        });
+    const unavailTitle = window.currentSport === 'basketball' ? 'Player Props' : 'Corners · Goal Kicks';
+    const unavailHtml = Object.values(unavail).map(t => `<p>${ppEsc(t)}</p>`).join('');
     card.innerHTML = `
       <button class="match-header pp-match-head" aria-expanded="${idx === 0}">
         <span><strong>${ppEsc(head.homeTeam)} vs ${ppEsc(head.awayTeam)}</strong><br>
@@ -328,10 +351,11 @@ window.renderTopPicks = function renderTopPicks() {
       </button>
       <div class="match-body pp-match-body" style="display:${idx === 0 ? 'block' : 'none'};">
         ${sections}
-        <div class="pp-market-section pp-unavailable"><h4>Corners · Goal Kicks</h4>
-          <p>${ppEsc(unavail.corners)}</p><p>${ppEsc(unavail.goal_kicks)}</p></div>
+        <div class="pp-market-section pp-unavailable"><h4>${unavailTitle}</h4>
+          ${unavailHtml}</div>
         <p class="pp-sample">Sample: ${head.sampleSize != null ? head.sampleSize + ' team results' : '—'}
           ${head.expectedHomeGoals != null ? `· xG ${head.expectedHomeGoals} – ${head.expectedAwayGoals}` : ''}
+          ${head.expectedHomePoints != null ? `· Expected points ${head.expectedHomePoints} – ${head.expectedAwayPoints}` : ''}
           · Odds labelled Bookmaker (real price) or Model fair (1 ÷ probability).</p>
       </div>`;
     card.querySelector('.pp-match-head').addEventListener('click', function () {
