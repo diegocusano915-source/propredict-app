@@ -247,7 +247,10 @@ const SAFE_TWO_ODDS_MARKETS = new Set([
 function isSafeTwoOddsMarket(key) {
   if (!key) return false;
   if (SAFE_TWO_ODDS_MARKETS.has(key)) return true;
-  return /^bb_(winner_(home|away)|spread_(home|away)_[+-]|total_under_|team_total_(home|away)_under_|h1_total_under_)/.test(key);
+  if (/^bb_(winner_(home|away)|spread_(home|away)_[+-]|total_under_|team_total_(home|away)_under_|h1_total_under_)/.test(key)) return true;
+  // Tennis safe legs: strong winner / +1.5 sets (win a set) /
+  // under a high total-games line. First-set legs excluded (volatile).
+  return /^tn_(winner_(home|away)|set_hcap_(home|away)_\+1\.5|total_games_under_)/.test(key);
 }
 
 function generateTwoOdds(allMarkets, options = {}) {
