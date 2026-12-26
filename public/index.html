@@ -422,8 +422,8 @@
             <div class="stat-label">AI Processing</div>
           </div>
           <div class="public-stat-card">
-            <div class="stat-number">67.4%</div>
-            <div class="stat-label">Prediction Accuracy</div>
+            <div class="stat-number">Live</div>
+            <div class="stat-label">Graded Record Building</div>
           </div>
         </div>
 
@@ -487,27 +487,27 @@
         <div class="dashboard-left-col">
           <div class="stat-card-premium">
             <div class="stat-icon">🎯</div>
-            <div class="stat-value">67.4%</div>
+            <div class="stat-value">—</div>
             <div class="stat-label">Overall Accuracy</div>
-            <div class="stat-change positive">↑ 8.7% vs last 30 days</div>
+            <div class="stat-change">Building graded record</div>
           </div>
           <div class="stat-card-premium">
             <div class="stat-icon">📊</div>
             <div class="stat-value" id="perfTotal">0</div>
             <div class="stat-label">Total Predictions</div>
-            <div class="stat-change positive">↑ 1,429 vs last 7 days</div>
+            <div class="stat-change">From graded picks only</div>
           </div>
           <div class="stat-card-premium">
             <div class="stat-icon">💰</div>
             <div class="stat-value" id="perfROI">0%</div>
             <div class="stat-label">ROI (30 Days)</div>
-            <div class="stat-change positive">↑ 4.3% vs last 30 days</div>
+            <div class="stat-change">At real recorded odds</div>
           </div>
           <div class="stat-card-premium">
             <div class="stat-icon">🏆</div>
             <div class="stat-value" id="perfWinRate">0%</div>
             <div class="stat-label">Win Rate</div>
-            <div class="stat-change">Active Streaks: W9</div>
+            <div class="stat-change">Settled picks only</div>
           </div>
           <div class="stat-card-premium">
             <div class="stat-label" style="margin-bottom:12px;">Team Form (Last 5)</div>
@@ -515,7 +515,7 @@
               <div class="team-form-pill">
                 <span class="team-name-pill">Man City</span>
                 <span class="form-dots"><span class="form-dot win"></span><span class="form-dot draw"></span><span class="form-dot win"></span><span class="form-dot win"></span><span class="form-dot win"></span></span>
-                <span class="win-rate-pill">68.7%</span>
+                <span class="win-rate-pill">—</span>
               </div>
             </div>
           </div>
@@ -525,18 +525,18 @@
           <div class="featured-match-hero" id="featuredMatchHero">
             <span class="match-badge">🔥 Featured Match</span>
             <div class="match-teams-display">
-              <span class="team-name" id="featuredHomeTeam">Man City</span>
+              <span class="team-name" id="featuredHomeTeam">Loading…</span>
               <span class="vs-badge">VS</span>
-              <span class="team-name" id="featuredAwayTeam">West Ham</span>
+              <span class="team-name" id="featuredAwayTeam"></span>
             </div>
             <div class="match-meta">
               <span id="featuredVenue">🏟 Premier League</span>
               <span id="featuredTime">📅 Upcoming Fixture</span>
             </div>
             <div class="prediction-row">
-              <span class="prediction-pick" id="featuredPick">Man City to Win</span>
-              <span class="confidence-badge" id="featuredConfidence">78%</span>
-              <span style="color:#00f5ff;font-weight:700;" id="featuredOdds">Odds: 1.32</span>
+              <span class="prediction-pick" id="featuredPick">Model pick loading…</span>
+              <span class="confidence-badge" id="featuredConfidence">—</span>
+              <span style="color:#00f5ff;font-weight:700;" id="featuredOdds">Odds: —</span>
             </div>
           </div>
           
@@ -558,12 +558,10 @@
           <div class="stat-card-premium">
             <div class="stat-label" style="margin-bottom:8px;">Prediction Probability Distribution</div>
             <div class="probability-breakdown">
-              <div class="probability-segment high" style="width:78%;"></div>
-              <div class="probability-segment medium" style="width:15%;"></div>
-              <div class="probability-segment low" style="width:7%;"></div>
+              <div class="probability-segment high" style="width:0%;"></div>
             </div>
             <div style="display:flex;gap:16px;margin-top:8px;font-size:11px;color:#8a9bb5;">
-              <span>🟢 High 78%</span><span>🟡 Medium 15%</span><span>🔴 Low 7%</span>
+              <span>Distribution appears with live model picks</span>
             </div>
           </div>
         </div>
@@ -719,10 +717,10 @@
         const welcomeNameSpan = document.getElementById('welcomeName'), welcomeEmoji = document.getElementById('welcomeEmoji'), tickerEmoji = document.getElementById('tickerEmoji'), tickerText = document.getElementById('tickerText'), tickerBar = document.getElementById('globalTickerBar'), protectedApp = document.getElementById('protectedApp');
         function extractNameFromEmail(email) { if (!email) return null; const localPart = email.split('@')[0]; const junk = ['admin','info','support','contact','hello','test','user','mail','noreply','no-reply']; const words = localPart.split(/[._\-+]+/).map(function(w){ return w.replace(/\d+$/g,'').trim(); }).filter(function(w){ return w.length >= 2 && junk.indexOf(w.toLowerCase()) === -1; }); if (words.length === 0) return null; const cap = function(w){ return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); }; return words.slice(0,3).map(cap).join(' '); } function getAccountName() { try { const stored = localStorage.getItem('propredict_user'); if (stored) { const u = JSON.parse(stored); const n = u.name || u.fullName || u.display_name || u.displayName || u.firstName || null; if (n && String(n).trim().length >= 2) return String(n).trim(); } } catch (e) {} return extractNameFromEmail(getUserEmail()); }
         function getUserEmail() { try { const user = window.ppGetCurrentUser ? window.ppGetCurrentUser() : null; if (user && user.email) return user.email; const storedUser = localStorage.getItem('propredict_user'); if (storedUser) { const parsed = JSON.parse(storedUser); return parsed.email || null; } const token = localStorage.getItem('propredict_token') || localStorage.getItem('token'); if (token) { try { const payload = JSON.parse(atob(token.split('.')[1])); return payload.email || null; } catch (e) {} } } catch (e) {} return null; }
-        function calculateRealStats() { try { const perfLog = window.ppGetPerformanceLog ? window.ppGetPerformanceLog() : []; if (!perfLog || perfLog.length === 0) return null; const settled = perfLog.filter(p => p.result === 'win' || p.result === 'loss'); const wins = settled.filter(p => p.result === 'win').length; const total = settled.length; if (total === 0) return null; const winRate = Math.round((wins / total) * 100); let totalStake = 0, totalReturn = 0; settled.forEach(p => { totalStake += p.stake || 1; if (p.result === 'win') totalReturn += (p.stake || 1) * (p.odds || 2); }); const roi = totalStake > 0 ? Math.round(((totalReturn - totalStake) / totalStake) * 100) : 0; const topPicks = window.ppGetTopPicks ? window.ppGetTopPicks() : []; const picksAvailable = topPicks.length || 23; let topConfidence = 87; if (topPicks.length > 0) topConfidence = Math.max(...topPicks.map(p => p.confidence || 70)); return { winRate, roi, picksAvailable, topConfidence }; } catch (e) { return null; } }
-        const staticMessages = [{ emoji: '⚡', text: 'The algorithm is hungry today' },{ emoji: '🧠', text: 'Neural network primed and scanning' },{ emoji: '👁️', text: 'AI has its eyes on the fixtures' },{ emoji: '💭', text: 'Reading the market like a book' },{ emoji: '🎯', text: 'Precision mode: activated' },{ emoji: '💎', text: 'Value hiding in plain sight' },{ emoji: '🕵️', text: 'Bookmakers are sleeping on these picks' },{ emoji: '📈', text: 'Market inefficiencies detected' },{ emoji: '🔍', text: 'Edge detected across multiple leagues' },{ emoji: '🏆', text: 'Elite-tier selections locked in' },{ emoji: '🥇', text: 'Top pick confidence: solid' },{ emoji: '⚔️', text: 'Underdog alerts brewing' },{ emoji: '🎲', text: 'Smart money is moving. We see it.' },{ emoji: '📊', text: 'Data points analyzed this minute: 847' },{ emoji: '🧮', text: 'Probability models updated in real-time' },{ emoji: '📐', text: 'Form curves trending upward' },{ emoji: '🔬', text: 'xG analysis complete across 5 leagues' },{ emoji: '📡', text: 'Live odds tracking: 23 books monitored' },{ emoji: '🌙', text: 'The oracle has spoken' },{ emoji: '✨', text: 'Patterns emerge. We decode them.' },{ emoji: '🔮', text: 'Forecasting what others can\'t see' },{ emoji: '🧿', text: 'Your edge. Our obsession.' },{ emoji: '⚡', text: 'Trust the process. Trust the data.' }];
+        function calculateRealStats() { try { const perfLog = window.ppGetPerformanceLog ? window.ppGetPerformanceLog() : []; if (!perfLog || perfLog.length === 0) return null; const settled = perfLog.filter(p => p.result === 'win' || p.result === 'loss'); const wins = settled.filter(p => p.result === 'win').length; const total = settled.length; if (total === 0) return null; const winRate = Math.round((wins / total) * 100); let totalStake = 0, totalReturn = 0; settled.forEach(p => { totalStake += p.stake || 1; if (p.result === 'win') totalReturn += (p.stake || 1) * (p.odds || 2); }); const roi = totalStake > 0 ? Math.round(((totalReturn - totalStake) / totalStake) * 100) : 0; const topPicks = window.ppGetTopPicks ? window.ppGetTopPicks() : []; const picksAvailable = topPicks.length; let topConfidence = 0; if (topPicks.length > 0) topConfidence = Math.max(...topPicks.map(p => p.confidence || 70)); return { winRate, roi, picksAvailable, topConfidence }; } catch (e) { return null; } }
+        const staticMessages = [{ emoji: '⚡', text: 'The algorithm is hungry today' },{ emoji: '🧠', text: 'Neural network primed and scanning' },{ emoji: '👁️', text: 'AI has its eyes on the fixtures' },{ emoji: '💭', text: 'Reading the market like a book' },{ emoji: '🎯', text: 'Precision mode: activated' },{ emoji: '💎', text: 'Value hiding in plain sight' },{ emoji: '🕵️', text: 'Bookmakers are sleeping on these picks' },{ emoji: '📈', text: 'Market inefficiencies detected' },{ emoji: '🔍', text: 'Edge detected across multiple leagues' },{ emoji: '🏆', text: 'Elite-tier selections locked in' },{ emoji: '🥇', text: 'Top pick confidence: solid' },{ emoji: '⚔️', text: 'Underdog alerts brewing' },{ emoji: '🎲', text: 'Smart money is moving. We see it.' },{ emoji: '🧮', text: 'Probability models updated in real-time' },{ emoji: '📐', text: 'Form curves trending upward' },{ emoji: '🔬', text: 'xG analysis complete across 5 leagues' },{ emoji: '🌙', text: 'The oracle has spoken' },{ emoji: '✨', text: 'Patterns emerge. We decode them.' },{ emoji: '🔮', text: 'Forecasting what others can\'t see' },{ emoji: '🧿', text: 'Your edge. Our obsession.' },{ emoji: '⚡', text: 'Trust the process. Trust the data.' }];
         let tickerInterval = null, messageQueue = [], currentTickerIndex = 0;
-        function buildMessageQueue() { const stats = calculateRealStats(); const queue = [...staticMessages]; if (stats) { if (stats.winRate) queue.push({ emoji: '🎯', text: `Your win rate: ${stats.winRate}%` }); if (stats.roi !== undefined) queue.push({ emoji: '📈', text: `Your ROI: ${stats.roi > 0 ? '+' : ''}${stats.roi}%` }); if (stats.picksAvailable) queue.push({ emoji: '📊', text: `${stats.picksAvailable} picks ready for today` }); if (stats.topConfidence) queue.push({ emoji: '🏆', text: `Top pick confidence: ${stats.topConfidence}%` }); } const topPicks = window.ppGetTopPicks ? window.ppGetTopPicks() : []; const picksCount = topPicks.length || 23; queue.push({ emoji: '💎', text: `${picksCount} value opportunities detected` }); messageQueue = queue; }
+        function buildMessageQueue() { const stats = calculateRealStats(); const queue = [...staticMessages]; if (stats) { if (stats.winRate) queue.push({ emoji: '🎯', text: `Your win rate: ${stats.winRate}%` }); if (stats.roi !== undefined) queue.push({ emoji: '📈', text: `Your ROI: ${stats.roi > 0 ? '+' : ''}${stats.roi}%` }); if (stats.picksAvailable) queue.push({ emoji: '📊', text: `${stats.picksAvailable} picks ready for today` }); if (stats.topConfidence) queue.push({ emoji: '🏆', text: `Top pick confidence: ${stats.topConfidence}%` }); } const topPicks = window.ppGetTopPicks ? window.ppGetTopPicks() : []; const picksCount = topPicks.length; if (picksCount) queue.push({ emoji: '💎', text: `${picksCount} model picks available` }); messageQueue = queue; }
         function rotateTicker() { if (!tickerBar || !tickerText) return; if (messageQueue.length === 0) buildMessageQueue(); const msg = messageQueue[currentTickerIndex % messageQueue.length]; if (tickerEmoji) tickerEmoji.textContent = msg.emoji; if (tickerText) { tickerText.style.opacity = '0'; setTimeout(() => { tickerText.textContent = msg.text; tickerText.style.opacity = '1'; }, 150); } currentTickerIndex++; }
         function updateWelcomeMessage() { const name = getAccountName(); if (welcomeNameSpan) { if (name) { welcomeNameSpan.textContent = name; if (welcomeEmoji) welcomeEmoji.textContent = '👋'; } else { welcomeNameSpan.textContent = ''; document.querySelector('.welcome-greeting').textContent = 'Welcome back!'; if (welcomeEmoji) welcomeEmoji.textContent = '🎉'; } } }
         function startTicker() { if (!tickerBar || !tickerText) return; if (tickerInterval) clearInterval(tickerInterval); buildMessageQueue(); rotateTicker(); tickerInterval = setInterval(rotateTicker, 5000); }

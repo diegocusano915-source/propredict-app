@@ -101,20 +101,6 @@ function getTierConfig(tier, sport) {
 }
 
 /* ==========================================================
-   CONFIDENCE WEIGHTING
-========================================================== */
-function applyConfidenceBoost(probability, confidence) {
-
-  if (!confidence) return probability;
-
-  if (confidence === "Elite") return probability + 1.5;
-  if (confidence === "Strong") return probability + 1;
-  if (confidence === "Medium") return probability + 0.5;
-
-  return probability;
-}
-
-/* ==========================================================
    CORRELATION GUARD (BASIC VERSION)
    Prevent:
    - Same match duplicate
@@ -153,23 +139,19 @@ function generateSmartAccumulator(allMarkets, options = {}) {
     return { selections: [], combinedProbability: 0, decimalOdds: 0 };
   }
 
+  // Accept a flat pick array OR grouped markets { h2h: [...], totals: [...] }
+  // (the football engine returns grouped markets).
+  const groups = Array.isArray(allMarkets) ? [allMarkets] : Object.values(allMarkets);
   const flattened = [];
-
-  for (const marketKey in allMarkets) {
-
-    const picks = allMarkets[marketKey];
+  const seen = new Set();
+  for (const picks of groups) {
     if (!Array.isArray(picks)) continue;
-
     for (const pick of picks) {
-
-      let probability = extractProbability(pick);
-      probability = applyConfidenceBoost(probability, pick.confidence);
-
-      if (probability >= minProb) {
-        flattened.push({
-          ...pick,
-          probability
-        });
+      const probability = extractProbability(pick); // model probability, no boost
+      const dedupeKey = `${pick.matchId}|${pick.marketKey || pick.market}`;
+      if (probability >= minProb && probability < 100 && !seen.has(dedupeKey)) {
+        seen.add(dedupeKey);
+        flattened.push({ ...pick, probability });
       }
     }
   }
@@ -194,7 +176,9 @@ function generateSmartAccumulator(allMarkets, options = {}) {
       const probabilityDecimal = pick.probability / 100;
 
       combinedProbabilityDecimal *= probabilityDecimal;
-      currentOdds = 1 / combinedProbabilityDecimal;
+      // Real bookmaker/fair odds product when picks carry odds, else fair price.
+      currentOdds = [...selected, pick].reduce(
+        (acc, x) => acc * (parseFloat(x.odds) > 1 ? parseFloat(x.odds) : 100 / x.probability), 1);
 
       selected.push(pick);
 
