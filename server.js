@@ -18,6 +18,7 @@ const jwt = require("jsonwebtoken");
 const { v4: uuidv4 } = require("uuid");
 const helmet = require("helmet");
 const { rateLimit, timingSafeEqualStr, verifyPaystackSignature, isProActive, subscriptionDays } = require("./services/security");
+const { launchCountdown } = require("./services/launchCountdown");
 
 /* ===========================
    IP TRACKING ADDITION
@@ -223,7 +224,11 @@ async function trackVisitor(req, res, next) {
 app.use(trackVisitor);
 app.use("/api/paystack/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
-app.use(express.static(path.join(__dirname, "public"), { setHeaders: (res, path) => { res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private'); res.setHeader('Pragma', 'no-cache'); res.setHeader('Expires', '0'); res.setHeader('X-Content-Type-Options', 'nosniff'); } }));
+// Shared fixed launch countdown (400 days from 2026-12-26 -> 2028-01-30).
+app.get("/api/launch-countdown", (req, res) => { res.setHeader("Cache-Control", "no-store"); res.json(launchCountdown()); });
+// Never serve stale HTML/assets after a deploy: no-store everywhere + no ETag revalidation games.
+app.use((req, res, next) => { if (req.path === "/" || req.path.endsWith(".html")) { res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private"); res.setHeader("Pragma", "no-cache"); res.setHeader("Expires", "0"); } next(); });
+app.use(express.static(path.join(__dirname, "public"), { etag: false, lastModified: false, setHeaders: (res, path) => { res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private'); res.setHeader('Pragma', 'no-cache'); res.setHeader('Expires', '0'); res.setHeader('X-Content-Type-Options', 'nosniff'); } }));
 
 /* ===========================
    SITE ENHANCEMENTS — inject GA4 (when GA_MEASUREMENT_ID env is set),
