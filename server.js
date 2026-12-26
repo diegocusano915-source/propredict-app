@@ -54,7 +54,7 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase(); // env
 /* ===========================
    ORIGINAL ENGINE IMPORTS
 =========================== */
-const { getFootballOddsTopPicks } = require("./engines/footballOddsEngine");
+const { getFootballTopPicks } = require("./engines/footballEngine"); // Poisson/Elo model
 const { getBasketballTopPicks } = require("./engines/basketballEngine");
 const { getNFLTopPicks } = require("./engines/nflEngine");
 const { getNHLTopPicks } = require("./engines/nhlEngine");
@@ -600,49 +600,60 @@ app.delete("/api/admin/predictions/:id", authenticateToken, requireAdmin, async 
 async function safeRequest(config) { try { const response = await axios(config); return response.data; } catch (error) { if (error.response?.status === 429) return { rateLimited: true }; return null; } }
 const teamAnalysisCache = {}; const TEAM_CACHE_DURATION = 10 * 60 * 1000;
 
-function generatePlaceholderTeams(sport, competition, count = 20) {
-  const teams = []; const sportNames = { football: ['United', 'City', 'Athletic', 'Rovers', 'Town', 'County', 'Wanderers', 'Rangers', 'FC', 'Sporting', 'Dynamo', 'Real'], basketball: ['Lakers', 'Warriors', 'Celtics', 'Bulls', 'Heat', 'Suns', 'Bucks', 'Nuggets', 'Mavericks', 'Raptors', 'Knicks', 'Nets'], nfl: ['Chiefs', 'Eagles', '49ers', 'Cowboys', 'Packers', 'Bills', 'Ravens', 'Bengals', 'Dolphins', 'Steelers', 'Vikings', 'Lions'], nhl: ['Maple Leafs', 'Canadiens', 'Bruins', 'Rangers', 'Blackhawks', 'Penguins', 'Oilers', 'Avalanche', 'Lightning', 'Golden Knights'], mlb: ['Yankees', 'Dodgers', 'Red Sox', 'Cubs', 'Astros', 'Braves', 'Mets', 'Cardinals', 'Giants', 'Phillies', 'Padres', 'Blue Jays'], tennis: ['Djokovic', 'Alcaraz', 'Sinner', 'Medvedev', 'Swiatek', 'Sabalenka', 'Gauff', 'Osaka'], rugbyleague: ['Warriors', 'Broncos', 'Raiders', 'Storm', 'Roosters'], rugbyunion: ['Crusaders', 'Blues', 'Chiefs', 'Hurricanes', 'Highlanders'], darts: ['Van Gerwen', 'Price', 'Wright', 'Smith', 'Humphries'], tabletennis: ['Ma Long', 'Fan Zhendong', 'Wang Chuqin', 'Harimoto'] };
-  const prefixes = sport === 'nfl' ? ['New', 'Los', 'San', 'Kansas', 'Green', 'Tampa'] : ['North', 'South', 'East', 'West', 'Central', 'Metro', 'Royal', 'Athletic', 'Sporting', 'FC'];
-  const names = sportNames[sport] || ['Team'];
-  for (let i = 1; i <= count; i++) { if (sport === 'tennis' || sport === 'darts' || sport === 'tabletennis') { teams.push({ id: `${sport}-${i}`, name: names[i % names.length] }); } else { teams.push({ id: `${sport}-${competition}-${i}`, name: `${prefixes[i % prefixes.length]} ${names[i % names.length]}` }); } }
-  return teams;
-}
 
-app.get("/api/basketball/teams/:competition", async (req, res) => { try { if (process.env.API_SPORTS_KEY) { const response = await safeRequest({ method: "GET", url: "https://v1.basketball.api-sports.io/teams", headers: { "x-apisports-key": process.env.API_SPORTS_KEY }, params: { league: req.params.competition, season: "2024-2025" } }); if (response?.response) return res.json(response.response.map(t => ({ id: t.team?.id, name: t.team?.name }))); } res.json(generatePlaceholderTeams('basketball', req.params.competition, 30)); } catch (e) { res.json(generatePlaceholderTeams('basketball', req.params.competition, 30)); } });
-app.get("/api/nfl/teams/:competition", async (req, res) => { try { res.json(generatePlaceholderTeams('nfl', req.params.competition, 32)); } catch (e) { res.json([]); } });
-app.get("/api/nhl/teams/:competition", async (req, res) => { try { res.json(generatePlaceholderTeams('nhl', req.params.competition, 32)); } catch (e) { res.json([]); } });
-app.get("/api/mlb/teams/:competition", async (req, res) => { try { res.json(generatePlaceholderTeams('mlb', req.params.competition, 30)); } catch (e) { res.json([]); } });
-app.get("/api/tennis/teams/:competition", async (req, res) => { try { res.json(generatePlaceholderTeams('tennis', req.params.competition, 50)); } catch (e) { res.json([]); } });
-app.get("/api/rugby-league/teams/:competition", async (req, res) => { try { res.json(generatePlaceholderTeams('rugbyleague', req.params.competition, 20)); } catch (e) { res.json([]); } });
-app.get("/api/rugby-union/teams/:competition", async (req, res) => { try { res.json(generatePlaceholderTeams('rugbyunion', req.params.competition, 20)); } catch (e) { res.json([]); } });
-app.get("/api/darts/teams/:competition", async (req, res) => { try { res.json(generatePlaceholderTeams('darts', req.params.competition, 32)); } catch (e) { res.json([]); } });
-app.get("/api/table-tennis/teams/:competition", async (req, res) => { try { res.json(generatePlaceholderTeams('tabletennis', req.params.competition, 24)); } catch (e) { res.json([]); } });
+app.get("/api/basketball/teams/:competition", async (req, res) => { try { if (process.env.API_SPORTS_KEY) { const response = await safeRequest({ method: "GET", url: "https://v1.basketball.api-sports.io/teams", headers: { "x-apisports-key": process.env.API_SPORTS_KEY }, params: { league: req.params.competition, season: "2024-2025" } }); if (response?.response) return res.json(response.response.map(t => ({ id: t.team?.id, name: t.team?.name }))); } res.status(503).json({ error: 'Basketball team data unavailable', teams: [] }); } catch (e) { res.status(503).json({ error: 'Basketball team data unavailable', teams: [] }); } });
+app.get("/api/nfl/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
+app.get("/api/nhl/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
+app.get("/api/mlb/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
+app.get("/api/tennis/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
+app.get("/api/rugby-league/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
+app.get("/api/rugby-union/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
+app.get("/api/darts/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
+app.get("/api/table-tennis/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
 
 app.get("/api/league-teams/:leagueCode", async (req, res) => {
   try {
     const response = await safeRequest({ method: "GET", url: `https://api.football-data.org/v4/competitions/${req.params.leagueCode}/teams`, headers: { "X-Auth-Token": process.env.FOOTBALL_DATA_KEY } });
-    if (!response?.teams) return res.json([{ id: 57, name: "Arsenal" }, { id: 65, name: "Manchester City" }, { id: 64, name: "Liverpool" }, { id: 61, name: "Chelsea" }]);
-    res.json(response.teams.map(t => ({ id: t.id, name: t.name })));  } catch (e) { res.json([{ id: 57, name: "Arsenal" }, { id: 65, name: "Manchester City" }]); }
+    if (!response?.teams) return res.status(503).json({ error: "Team data unavailable", teams: [] });
+    res.json(response.teams.map(t => ({ id: t.id, name: t.name })));  } catch (e) { res.status(503).json({ error: "Team data unavailable", teams: [] }); }
 });
 
 app.get("/api/team-analysis/:teamId", async (req, res) => {
   try {
-    const response = await safeRequest({ method: "GET", url: `https://api.football-data.org/v4/teams/${req.params.teamId}/matches`, headers: { "X-Auth-Token": process.env.FOOTBALL_DATA_KEY }, params: { status: "FINISHED", limit: 10 } });
-    if (!response?.matches) return res.json({});
-    res.json({ fullTime: { "Win %": "45.0", "Over 2.5 %": "60.0", "BTTS %": "55.0" }, firstHalf: { "FH Over 0.5 %": "70.0" } });
-  } catch (e) { res.json({}); }
+    const teamId = Number(req.params.teamId);
+    const response = await safeRequest({ method: "GET", url: `https://api.football-data.org/v4/teams/${teamId}/matches`, headers: { "X-Auth-Token": process.env.FOOTBALL_DATA_KEY }, params: { status: "FINISHED", limit: 20 } });
+    const matches = (response?.matches || []).filter(m => m.score?.fullTime?.home != null);
+    if (!matches.length) return res.status(503).json({ error: "No finished-match data for this team", sampleSize: 0 });
+    let wins = 0, over25 = 0, btts = 0, fhMatches = 0, fhOver05 = 0, gf = 0, ga = 0;
+    for (const m of matches) {
+      const isHome = m.homeTeam?.id === teamId;
+      const scored = isHome ? m.score.fullTime.home : m.score.fullTime.away;
+      const conceded = isHome ? m.score.fullTime.away : m.score.fullTime.home;
+      if (scored > conceded) wins++;
+      if (scored + conceded > 2.5) over25++;
+      if (scored > 0 && conceded > 0) btts++;
+      gf += scored; ga += conceded;
+      const ht = m.score.halfTime;
+      if (ht?.home != null && ht?.away != null) { fhMatches++; if (ht.home + ht.away > 0.5) fhOver05++; }
+    }
+    const pct = (n, d) => d ? (100 * n / d).toFixed(1) : null;
+    res.json({ sampleSize: matches.length,
+      fullTime: { "Win %": pct(wins, matches.length), "Over 2.5 %": pct(over25, matches.length), "BTTS %": pct(btts, matches.length),
+                  "Avg Goals For": (gf / matches.length).toFixed(2), "Avg Goals Against": (ga / matches.length).toFixed(2) },
+      firstHalf: { "FH Over 0.5 %": pct(fhOver05, fhMatches) } });
+  } catch (e) { res.status(503).json({ error: "Team analysis unavailable" }); }
 });
 
 app.get("/api/top-picks/:sport/:competition", async (req, res) => {
-  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballOddsTopPicks(competition); else if (sport === "basketball") picks = await getBasketballTopPicks(competition); else picks = []; res.json({ sport, competition, topPicks: picks }); } catch (e) { res.json({ topPicks: [] }); }
+  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballTopPicks(competition); else if (sport === "basketball") picks = await getBasketballTopPicks(competition); else picks = []; res.json({ sport, competition, topPicks: picks }); } catch (e) { res.json({ topPicks: [] }); }
 });
 
 app.get("/api/elite/:sport/:competition", authenticateToken, requirePro, async (req, res) => {
-  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballOddsTopPicks(competition); else picks = []; res.json({ sport, competition, elitePicks: picks || [] }); } catch (e) { res.json({ elitePicks: [] }); }
+  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballTopPicks(competition); else picks = []; res.json({ sport, competition, elitePicks: picks || [] }); } catch (e) { res.json({ elitePicks: [] }); }
 });
 
 app.post("/api/accumulator", (req, res) => { try { res.json(calculateAccumulator(req.body.selections || [])); } catch (e) { res.json({ combinedProbability: 0 }); } });
-app.post("/api/accumulator/smart", authenticateToken, requirePro, async (req, res) => { try { const markets = await getFootballOddsTopPicks(req.body.competition); res.json(generateSmartAccumulator(markets || [], { tier: req.body.riskProfile || "balanced", sport: req.body.sport })); } catch (e) { res.json({ selections: [] }); } });
+app.post("/api/accumulator/smart", authenticateToken, requirePro, async (req, res) => { try { const markets = await getFootballTopPicks(req.body.competition || "PL"); res.json(generateSmartAccumulator(markets || {}, { tier: req.body.riskProfile || "balanced", sport: req.body.sport })); } catch (e) { res.json({ selections: [] }); } });
 app.post("/api/performance/record", authenticateToken, requireAdmin, (req, res) => { try { res.json(recordPick(req.body)); } catch { res.json({ error: "Failed" }); } });
 app.post("/api/performance/result", authenticateToken, requireAdmin, (req, res) => { try { res.json(updatePickResult(req.body.id, req.body.result)); } catch { res.json({ error: "Failed" }); } });
 app.get("/api/performance/summary", (req, res) => { res.json(getPerformanceSummary()); });
@@ -667,63 +678,63 @@ async function botGenerateText(prompt, maxTokens = 500) {
   } catch (e) { console.error("Bot AI error:", e.message); return null; }
 }
 
-async function botGetEvents() {
-  const allEvents = [];
-  const today = new Date();
-  const leagues = [
-    { name: "Premier League", id: "4328" }, { name: "Spanish La Liga", id: "4335" },    { name: "Italian Serie A", id: "4332" }, { name: "German Bundesliga", id: "4331" },
-    { name: "French Ligue 1", id: "4334" }, { name: "UEFA Champions League", id: "4480" },
-  ];
-  for (const league of leagues) {
-    try {
-      const resp = await axios.get(`https://www.thesportsdb.com/api/v1/json/${BOT_SPORTSDB_KEY}/eventsnextleague.php?id=${league.id}`, { timeout: 15000 });
-      if (resp.data?.events) { for (const event of resp.data.events.slice(0, 5)) { event.strLeague = league.name; allEvents.push(event); } }
-    } catch (e) {}
-  }
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(today); d.setDate(d.getDate() + i); const dateStr = d.toISOString().split("T")[0];
-    try {
-      const resp = await axios.get(`https://www.thesportsdb.com/api/v1/json/${BOT_SPORTSDB_KEY}/eventsday.php?d=${dateStr}&s=Soccer`, { timeout: 10000 });
-      if (resp.data?.events) { for (const event of resp.data.events) { if (!allEvents.find(e => e.strEvent === event.strEvent)) allEvents.push(event); } }
-    } catch (e) {}
-  }
-  if (allEvents.length === 0) {
-    const fixtures = [
-      { home: "Arsenal", away: "Chelsea", league: "Premier League", date: new Date(today.getTime()+172800000).toISOString().split("T")[0], time: "15:00" },
-      { home: "Barcelona", away: "Real Madrid", league: "La Liga", date: new Date(today.getTime()+172800000).toISOString().split("T")[0], time: "20:00" },
-      { home: "Bayern Munich", away: "Dortmund", league: "Bundesliga", date: new Date(today.getTime()+259200000).toISOString().split("T")[0], time: "15:30" },
-      { home: "AC Milan", away: "Inter Milan", league: "Serie A", date: new Date(today.getTime()+259200000).toISOString().split("T")[0], time: "18:00" },
-      { home: "PSG", away: "Marseille", league: "Ligue 1", date: new Date(today.getTime()+172800000).toISOString().split("T")[0], time: "17:00" },
-    ];
-    for (const f of fixtures) { allEvents.push({ strHomeTeam: f.home, strAwayTeam: f.away, strLeague: f.league, dateEvent: f.date, strTime: f.time }); }
-  }
-  return allEvents;
-}
+/* Bot posts ONLY real engine output: Poisson/Elo model picks from
+   football-data.org form/H2H. No invented fixtures, no random
+   confidence/odds. AI text may only rewrite the model facts given. */
+const BOT_COMPETITIONS = [
+  { code: "PL", name: "Premier League" }, { code: "PD", name: "La Liga" },
+  { code: "SA", name: "Serie A" }, { code: "BL1", name: "Bundesliga" },
+  { code: "FL1", name: "Ligue 1" }, { code: "UCL", name: "Champions League" },
+];
 
 async function botPostPrediction(matchName, predictionText, sport, league, confidence, odds, matchDate) {
   const key = `${matchName}-${matchDate}`;
-  if (postedMatches.has(key)) { console.log(`  ⏭️ Skip: ${matchName}`); return false; }
+  if (postedMatches.has(key)) { console.log(`  Skip duplicate: ${matchName}`); return false; }
+  // Dedupe against the database too (survives restarts): same match+date once.
+  const { data: existing } = await supabaseAdmin.from("predictions")
+    .select("id").eq("match_name", matchName).eq("match_date", matchDate).limit(1);
+  if (existing && existing.length) { postedMatches.add(key); return false; }
   postedMatches.add(key);
   try {
     const { error } = await supabaseAdmin.from("predictions").insert([{ sport, league, match_name: matchName, prediction: predictionText, odds, confidence, result: "pending", match_date: matchDate }]);
-    if (error) { console.error(`  ❌ ${error.message}`); return false; }
-    console.log(`  ✅ ${matchName}`);
+    if (error) { console.error(`  DB error: ${error.message}`); return false; }
+    console.log(`  Posted: ${matchName}`);
     return true;
   } catch (e) { return false; }
 }
 
 async function botFridayPreview() {
-  console.log("\n🤖 BOT: Weekend Big Preview");
-  const events = await botGetEvents();
-  const upcoming = events.filter(e => new Date(e.dateEvent) >= new Date()).slice(0, 5);
-  if (upcoming.length < 2) { console.log("⚠️ Not enough events"); return; }
-  for (const e of upcoming) {
-    const home = e.strHomeTeam || "TBD", away = e.strAwayTeam || "TBD", league = e.strLeague || "League", date = e.dateEvent || "", time = e.strTime || "TBD";
-    const prompt = `You're a pro football analyst at a betting tips site. Write a 450-500 word detailed match preview for ${home} vs ${away} (${league}, ${date} at ${time}). Structure: 1) Strong hook 2) Home analysis 3) Away analysis 4) Key battle 5) Specific betting tip with reasoning 6) Bold score prediction. Tone: authoritative, slightly cocky, conversational. No markdown, no hashtags. Make readers want to bet.`;
-    const text = await botGenerateText(prompt, 800);    if (text) await botPostPrediction(`${home} vs ${away}`, text, "Football", league, Math.floor(Math.random()*2)+4, (Math.random()*1.3+1.6).toFixed(2), date);
-    await new Promise(r => setTimeout(r, 4000));
+  console.log("\nBOT: model preview run");
+  let posted = 0;
+  for (const comp of BOT_COMPETITIONS) {
+    if (posted >= 5) break;
+    const picks = await getFootballTopPicks(comp.code);
+    const candidates = [...(picks.double_chance || []), ...(picks.totals || []), ...(picks.h2h || [])]
+      .filter(x => x.probability >= 55 && x.probability <= 92 && x.sampleSize >= 6)
+      .sort((a, b) => b.probability - a.probability);
+    const seenMatches = new Set();
+    for (const pick of candidates) {
+      if (posted >= 5) break;
+      if (seenMatches.has(pick.matchId)) continue;
+      seenMatches.add(pick.matchId);
+      const facts = `${pick.homeTeam} vs ${pick.awayTeam} (${comp.name}, ${pick.matchDate}). ` +
+        `Model expected goals ${pick.expectedHomeGoals}-${pick.expectedAwayGoals}. ` +
+        `Best angle: ${pick.market} at ${pick.probability}% model probability ` +
+        `(fair odds ${pick.fairOdds}${pick.oddsSource === "bookmaker" ? `, best bookmaker price ${pick.odds}, value ${pick.value}` : ""}). ` +
+        `Form: ${pick.homeTeam} ${pick.homeForm}, ${pick.awayTeam} ${pick.awayForm}. ` +
+        `Head-to-head meetings in sample: ${pick.h2h.meetings}. Based on ${pick.sampleSize} recent results.`;
+      const prompt = `Rewrite ONLY these model facts into a 250-350 word match preview. Do not invent scores, injuries, lineups, form or odds beyond the facts. No guaranteed-win language. Facts: ${facts}`;
+      const text = await botGenerateText(prompt, 700);
+      const body = text || facts;
+      const ok = await botPostPrediction(`${pick.homeTeam} vs ${pick.awayTeam}`,
+        `${body}\n\nModel pick: ${pick.market} (${pick.probability}%, fair odds ${pick.fairOdds})`,
+        "Football", comp.name, pick.confidenceScore, pick.odds,
+        String(pick.matchDate || "").split("T")[0]);
+      if (ok) posted++;
+      await new Promise(r => setTimeout(r, 2000));
+    }
   }
-  console.log("✅ Done");
+  console.log(`BOT done, posted ${posted} (0 means no real data/picks - nothing invented)`);
 }
 
 app.get("/api/bot/test-ai", authenticateToken, requireAdmin, triggerLimiter, async (req, res) => {
@@ -744,7 +755,6 @@ app.get("/api/bot/run-now", authenticateToken, requireAdmin, triggerLimiter, asy
 });
 
 setInterval(() => { const today = new Date().toLocaleString("en-US", { weekday: "long", timeZone: "UTC" }); if (["Monday","Wednesday","Friday"].includes(today)) botFridayPreview().catch(err => console.error("Bot scheduled run failed:", err)); }, 6 * 60 * 60 * 1000);
-setTimeout(() => botFridayPreview().catch(err => console.error("Bot initial run failed:", err)), 30000);
 
 console.log("✅ Bot v3 Active");
 
@@ -772,7 +782,7 @@ async function getPicksForSport(sportKey, isElite = false) {
   const config = SPORT_COMPETITION_MAP[sportKey];
   if (!config) return null;  try {
     let picks;
-    if (config.sport === 'football') picks = await getFootballOddsTopPicks(config.competition);
+    if (config.sport === 'football') picks = await getFootballTopPicks(config.competition);
     else if (config.sport === 'basketball') picks = await getBasketballTopPicks(config.competition);
     else if (config.sport === 'nfl') picks = await getNFLTopPicks(config.competition);
     else return null;
