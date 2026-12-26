@@ -6,8 +6,20 @@
    compute value vs the model — never as the probability itself.
    No random odds, no random confidence, no invented fixtures/teams.
    Markets the data cannot support (corners) stay unavailable. */
-const { getCache, setCache } = require("../services/multiSportCache");
+const { persistentCache } = require("../services/persistentCache");
+const { footballData } = require("../services/footballDataClient");
 const { getFootballBookmakerOdds } = require("./footballOddsEngine");
+
+/* Freemium budget: only competitions the free football-data.org
+   tier actually serves. Anything else returns "unavailable"
+   WITHOUT an API call (paid-tier codes used to burn quota and
+   403/429 the whole app). Preload covers the top five. */
+const SUPPORTED_COMPETITIONS = ["PL", "PD", "SA", "BL1", "FL1", "ELC"];
+const PRELOAD_COMPETITIONS = ["PL", "PD", "SA", "BL1", "FL1"];
+const PICKS_TTL_MS = 6 * 3600 * 1000;          // fresh picks: 6h
+const MATCHES_TTL_MS = 12 * 3600 * 1000;       // raw fixtures/results: 12h
+const MAX_STALE_MS = 7 * 24 * 3600 * 1000;     // serve stale up to 7 days
+const STALE_WHILE_REVALIDATE_MS = 24 * 3600 * 1000;
 
 const MAX_GOALS = 10;
 const LEAGUE_AVG_GOALS = 1.35;
@@ -241,26 +253,17 @@ function predictionToPicks(pred, bookmakerOdds = {}, matchId = null) {
   return groups;
 }
 
-/* ---------- football-data.org fetching ---------- */
+/* ---------- football-data.org fetching (queued + cached) ---------- */
 function isoDate(d) { return d.toISOString().split("T")[0]; }
 
-async function fetchCompetitionMatches(competition) {
-  const axios = require("axios");
-  const key = process.env.FOOTBALL_DATA_KEY;
-  if (!key) return null;
-  const today = new Date();
+async function fetchCompetitionMatches(competition, deps) {
+  const today = new Date(deps.now());
   const from = new Date(today); from.setDate(from.getDate() - 120);
   const to = new Date(today); to.setDate(to.getDate() + 14);
-  try {
-    const resp = await axios.get(
-      `https://api.football-data.org/v4/competitions/${encodeURIComponent(competition)}/matches`,
-      { headers: { "X-Auth-Token": key },
-        params: { dateFrom: isoDate(from), dateTo: isoDate(to) }, timeout: 20000 });
-    return resp.data?.matches || null;
-  } catch (e) {
-    console.error("football-data error:", e.response?.status || e.message);
-    return null;
-  }
+  const data = await deps.client.get(
+    `/competitions/${encodeURIComponent(competition)}/matches`,
+    { dateFrom: isoDate(from), dateTo: isoDate(to) });
+  return data?.matches || null;
 }
 
 function normalizeName(name) {
@@ -276,14 +279,12 @@ function namesMatch(a, b) {
   return tb.filter(t => ta.has(t)).length >= Math.min(2, tb.length);
 }
 
-async function getFootballTopPicks(competition = "PL") {
-  const cacheKey = `football-engine-${competition}`;
-  const cached = getCache(cacheKey);
-  if (cached) return cached;
-  const empty = { h2h: [], double_chance: [], totals: [], btts: [], team_totals: [], half_time: [],
-                  source: "poisson-elo", unavailable: true };
-  const matches = await fetchCompetitionMatches(competition);
-  if (!matches) return empty; // no data -> no picks, never invented fixtures
+function emptyPicks(extra = {}) {
+  return { h2h: [], double_chance: [], totals: [], btts: [], team_totals: [],
+           half_time: [], source: "poisson-elo", unavailable: true, ...extra };
+}
+
+function buildPicks(competition, matches, oddsByMatch, nowMs) {
   const results = [], fixtures = [];
   for (const m of matches) {
     const home = m.homeTeam?.name, away = m.awayTeam?.name;
@@ -295,31 +296,118 @@ async function getFootballTopPicks(competition = "PL") {
       fixtures.push({ id: m.id, home, away, date: m.utcDate });
     }
   }
-  const now = Date.now();
   const upcoming = fixtures
-    .filter(f => !f.date || new Date(f.date).getTime() >= now - 2 * 3600 * 1000)
+    .filter(f => !f.date || new Date(f.date).getTime() >= nowMs - 2 * 3600 * 1000)
     .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
-  if (!upcoming.length || results.length < 10) return { ...empty, sampleSize: results.length };
-  let oddsByMatch = [];
-  try { oddsByMatch = await getFootballBookmakerOdds(competition); } catch { oddsByMatch = []; }
+  if (!upcoming.length || results.length < 10) return null;
   const groups = { h2h: [], double_chance: [], totals: [], btts: [], team_totals: [], half_time: [] };
   for (const f of upcoming.slice(0, 20)) {
     const pred = predictMatch(f.home, f.away, results, { matchDate: f.date, league: competition });
-    const oddsEntry = oddsByMatch.find(o => namesMatch(o.homeTeam, f.home) && namesMatch(o.awayTeam, f.away));
+    const oddsEntry = (oddsByMatch || []).find(o => namesMatch(o.homeTeam, f.home) && namesMatch(o.awayTeam, f.away));
     const picks = predictionToPicks(pred, oddsEntry?.prices || {}, f.id);
     for (const g of Object.keys(groups)) groups[g].push(...picks[g]);
   }
   for (const g of Object.values(groups)) if (Array.isArray(g)) g.sort((a, b) => b.probability - a.probability);
-  const out = { ...groups, source: "poisson-elo", sampleSize: results.length, fixtures: upcoming.length,
+  return { ...groups, source: "poisson-elo", sampleSize: results.length, fixtures: upcoming.length,
     unavailableMarkets: {
       corners: "Unavailable — no real corner data on the free plan. Never invented.",
       goal_kicks: "Unavailable — no real goal-kick data on the free plan. Never invented.",
     } };
-  setCache(cacheKey, out);
-  return out;
+}
+
+const refreshInFlight = new Map();
+
+async function refreshPicks(competition, deps) {
+  if (refreshInFlight.has(competition)) return refreshInFlight.get(competition);
+  const task = (async () => {
+    const matches = await fetchCompetitionMatches(competition, deps);
+    if (!matches) throw new Error("no match data returned");
+    await deps.cache.set(`football-matches-${competition}`, matches, MATCHES_TTL_MS);
+    let oddsByMatch = [];
+    try { oddsByMatch = await deps.getOdds(competition); } catch { oddsByMatch = []; }
+    const out = buildPicks(competition, matches, oddsByMatch, deps.now());
+    if (!out) return null;
+    await deps.cache.set(`football-picks-${competition}`, out, PICKS_TTL_MS);
+    return out;
+  })();
+  refreshInFlight.set(competition, task);
+  task.then(() => refreshInFlight.delete(competition),
+            () => refreshInFlight.delete(competition));
+  return task;
+}
+
+function withCacheMeta(picks, entry, refreshError) {
+  return { ...picks, cache: {
+    stale: !!entry?.stale,
+    ageSeconds: entry ? Math.round(entry.ageMs / 1000) : 0,
+    source: entry?.source || "live",
+    storedAt: entry ? new Date(entry.storedAt).toISOString() : null,
+    refreshError: refreshError || null,
+  } };
+}
+
+/* deps injectable for tests: { cache, client, getOdds, now } */
+async function getFootballTopPicks(competition = "PL", deps = {}) {
+  const d = {
+    cache: deps.cache || persistentCache,
+    client: deps.client || footballData,
+    getOdds: deps.getOdds || getFootballBookmakerOdds,
+    now: deps.now || (() => Date.now()),
+  };
+  competition = String(competition || "PL").toUpperCase();
+  if (!SUPPORTED_COMPETITIONS.includes(competition)) {
+    return emptyPicks({ competition,
+      reason: `${competition} is not on the free data plan. Supported: ${SUPPORTED_COMPETITIONS.join(", ")}.` });
+  }
+  const entry = await d.cache.get(`football-picks-${competition}`);
+  if (entry && !entry.stale) return withCacheMeta(entry.data, entry, null);
+  if (entry && entry.ageMs <= STALE_WHILE_REVALIDATE_MS) {
+    // Serve stale instantly; refresh once in the background through
+    // the shared queue. Users never wait on / error from the API.
+    refreshPicks(competition, d).catch(() => {});
+    return withCacheMeta(entry.data, entry, null);
+  }
+  try {
+    const fresh = await refreshPicks(competition, d);
+    if (fresh) return withCacheMeta(fresh, { stale: false, ageMs: 0, source: "live", storedAt: d.now() }, null);
+    if (entry && entry.ageMs <= MAX_STALE_MS) return withCacheMeta(entry.data, entry, "no-upcoming-fixtures");
+    return emptyPicks({ competition, reason: "No upcoming fixtures with enough data right now." });
+  } catch (e) {
+    // Rate-limited / API down: stale cache beats an error screen.
+    if (entry && entry.ageMs <= MAX_STALE_MS) {
+      return withCacheMeta(entry.data, entry,
+        e.rateLimited ? "rate-limited" : "upstream-error");
+    }
+    // Last resort: rebuild picks from cached raw matches (no API call).
+    const raw = await d.cache.get(`football-matches-${competition}`);
+    if (raw && raw.ageMs <= MAX_STALE_MS) {
+      const rebuilt = buildPicks(competition, raw.data, [], d.now());
+      if (rebuilt) return withCacheMeta(rebuilt, raw,
+        e.rateLimited ? "rate-limited" : "upstream-error");
+    }
+    return emptyPicks({ competition,
+      reason: e.rateLimited
+        ? "Data provider rate limit reached and no cached picks yet. Try again shortly."
+        : "Match data temporarily unavailable. Nothing invented." });
+  }
+}
+
+/* Daily preload: warm the top-five leagues one at a time through
+   the shared queue so the first visitor of the day hits cache.
+   Fresh entries are skipped by getFootballTopPicks itself. */
+async function preloadFootballPicks(deps = {}) {
+  const results = {};
+  for (const code of PRELOAD_COMPETITIONS) {
+    try {
+      const picks = await getFootballTopPicks(code, deps);
+      results[code] = picks.unavailable ? "unavailable" : (picks.cache?.stale ? "stale" : "ready");
+    } catch { results[code] = "error"; }
+  }
+  return results;
 }
 
 module.exports = {
   buildForm, headToHead, expectedGoals, scorelineMatrix, marketsFromMatrix,
   predictMatch, predictionToPicks, confidenceScore, getFootballTopPicks, namesMatch,
+  preloadFootballPicks, SUPPORTED_COMPETITIONS, PRELOAD_COMPETITIONS,
 };

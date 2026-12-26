@@ -119,6 +119,7 @@ window.loadTopPicks = async function loadTopPicks() {
       ? data.elitePicks : data.topPicks;
     window.topPicksData = window.normalizePicks(rawPicks);
     window.ppUnavailableMarkets = (rawPicks && rawPicks.unavailableMarkets) || null;
+    window.ppCacheMeta = (rawPicks && rawPicks.cache) || null;
     localStorage.setItem(FREE_PICKS_STORAGE_KEY,
       JSON.stringify({ date: getTodayDate(), count: 0 }));
     populateDashboardWithRealData();
@@ -287,6 +288,13 @@ window.renderTopPicks = function renderTopPicks() {
   }
   const isPro = (typeof window.ppIsPro === 'function' && window.ppIsPro());
   const shown = matches.slice(0, isPro ? 12 : FREE_PICKS_LIMIT);
+  if (window.ppCacheMeta && window.ppCacheMeta.stale) {
+    const hrs = Math.max(1, Math.round((window.ppCacheMeta.ageSeconds || 0) / 3600));
+    const note = document.createElement('p');
+    note.className = 'placeholder pp-stale-note';
+    note.textContent = `Showing cached picks from ~${hrs}h ago while fresh data refreshes in the background.`;
+    container.appendChild(note);
+  }
 
   shown.forEach((list, idx) => {
     const head = list[0];

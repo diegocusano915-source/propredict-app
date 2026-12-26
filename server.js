@@ -55,7 +55,9 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase(); // env
 /* ===========================
    ORIGINAL ENGINE IMPORTS
 =========================== */
-const { getFootballTopPicks } = require("./engines/footballEngine"); // Poisson/Elo model
+const { getFootballTopPicks, preloadFootballPicks, SUPPORTED_COMPETITIONS } = require("./engines/footballEngine"); // Poisson/Elo model
+const { footballData } = require("./services/footballDataClient");
+const { persistentCache } = require("./services/persistentCache");
 const { getBasketballTopPicks } = require("./engines/basketballEngine");
 const { getNFLTopPicks } = require("./engines/nflEngine");
 const { getNHLTopPicks } = require("./engines/nhlEngine");
@@ -616,17 +618,42 @@ app.get("/api/rugby-union/teams/:competition", (req, res) => res.status(503).jso
 app.get("/api/darts/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
 app.get("/api/table-tennis/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
 
+/* Team endpoints share the football-data queue + persistent cache
+   (stale-on-error) instead of firing unpaced API calls per visitor. */
+async function cachedFootballData(cacheKey, ttlMs, pathname, params) {
+  const entry = await persistentCache.get(cacheKey);
+  if (entry && !entry.stale) return entry.data;
+  try {
+    const data = await footballData.get(pathname, params);
+    await persistentCache.set(cacheKey, data, ttlMs);
+    return data;
+  } catch (e) {
+    if (entry && entry.ageMs <= 7 * 24 * 3600 * 1000) return entry.data;
+    throw e;
+  }
+}
+
 app.get("/api/league-teams/:leagueCode", async (req, res) => {
   try {
-    const response = await safeRequest({ method: "GET", url: `https://api.football-data.org/v4/competitions/${req.params.leagueCode}/teams`, headers: { "X-Auth-Token": process.env.FOOTBALL_DATA_KEY } });
+    const code = String(req.params.leagueCode || "").toUpperCase();
+    if (!SUPPORTED_COMPETITIONS.includes(code))
+      return res.status(503).json({ error: "League not on the free data plan", teams: [] });
+    const response = await cachedFootballData(
+      `league-teams-${code}`, 7 * 24 * 3600 * 1000,
+      `/competitions/${encodeURIComponent(code)}/teams`, {});
     if (!response?.teams) return res.status(503).json({ error: "Team data unavailable", teams: [] });
-    res.json(response.teams.map(t => ({ id: t.id, name: t.name })));  } catch (e) { res.status(503).json({ error: "Team data unavailable", teams: [] }); }
+    res.json(response.teams.map(t => ({ id: t.id, name: t.name })));
+  } catch (e) { res.status(503).json({ error: "Team data unavailable", teams: [] }); }
 });
 
 app.get("/api/team-analysis/:teamId", async (req, res) => {
   try {
     const teamId = Number(req.params.teamId);
-    const response = await safeRequest({ method: "GET", url: `https://api.football-data.org/v4/teams/${teamId}/matches`, headers: { "X-Auth-Token": process.env.FOOTBALL_DATA_KEY }, params: { status: "FINISHED", limit: 20 } });
+    if (!Number.isInteger(teamId) || teamId <= 0)
+      return res.status(400).json({ error: "Invalid team id" });
+    const response = await cachedFootballData(
+      `team-matches-${teamId}`, 24 * 3600 * 1000,
+      `/teams/${teamId}/matches`, { status: "FINISHED", limit: 20 });
     const matches = (response?.matches || []).filter(m => m.score?.fullTime?.home != null);
     if (!matches.length) return res.status(503).json({ error: "No finished-match data for this team", sampleSize: 0 });
     let wins = 0, over25 = 0, btts = 0, fhMatches = 0, fhOver05 = 0, gf = 0, ga = 0;
@@ -647,6 +674,16 @@ app.get("/api/team-analysis/:teamId", async (req, res) => {
                   "Avg Goals For": (gf / matches.length).toFixed(2), "Avg Goals Against": (ga / matches.length).toFixed(2) },
       firstHalf: { "FH Over 0.5 %": pct(fhOver05, fhMatches) } });
   } catch (e) { res.status(503).json({ error: "Team analysis unavailable" }); }
+});
+
+/* Admin-only data diagnostics: queue/cache health, NO secrets,
+   no keys, no payloads — safe to screenshot. */
+app.get("/api/admin/data-diagnostics", authenticateToken, requireAdmin, (req, res) => {
+  res.json({
+    footballData: footballData.diagnostics(),
+    cache: persistentCache.diagnostics(),
+    supportedCompetitions: SUPPORTED_COMPETITIONS,
+  });
 });
 
 app.get("/api/top-picks/:sport/:competition", async (req, res) => {
@@ -690,7 +727,7 @@ async function botGenerateText(prompt, maxTokens = 500) {
 const BOT_COMPETITIONS = [
   { code: "PL", name: "Premier League" }, { code: "PD", name: "La Liga" },
   { code: "SA", name: "Serie A" }, { code: "BL1", name: "Bundesliga" },
-  { code: "FL1", name: "Ligue 1" }, { code: "UCL", name: "Champions League" },
+  { code: "FL1", name: "Ligue 1" }, // free-tier leagues only; UCL removed (paid data)
 ];
 
 async function botPostPrediction(matchName, predictionText, sport, league, confidence, odds, matchDate) {
@@ -1319,6 +1356,15 @@ initializeAuthTables().then(() => {
   app.listen(PORT, () => {
     console.log(`ProPredict Server running on port ${PORT}`);
     startScheduler();
+    // Freemium preload: warm top-5 picks cache sequentially through
+    // the shared queue so first visitors never wait on the API.
+    if (process.env.PRELOAD_FOOTBALL !== "0") {
+      const preload = () => preloadFootballPicks()
+        .then(r => console.log("[preload] football picks:", JSON.stringify(r)))
+        .catch(e => console.error("[preload] failed:", e.message));
+      setTimeout(preload, 20000);
+      setInterval(preload, 6 * 60 * 60 * 1000);
+    }
     // Catch up on wake + re-check every 30 min while awake
     setTimeout(() => catchUpNews("boot"), 15000);
     setInterval(() => catchUpNews("interval"), 30 * 60 * 1000);
