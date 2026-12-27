@@ -268,7 +268,11 @@ function isSafeTwoOddsMarket(key) {
   // MLB safe legs: strong winner / +1.5 run line / under a high
   // total / under a high team total. First-5 legs excluded
   // (starter-dependent, volatile).
-  return /^ml_(winner_(home|away)|run_(home|away)_\+1\.5|total_under_|team_total_(home|away)_under_)/.test(key);
+  if (/^ml_(winner_(home|away)|run_(home|away)_\+1\.5|total_under_|team_total_(home|away)_under_)/.test(key)) return true;
+  // Golf safe legs: strong top-20 / make-cut / head-to-head
+  // favourite. Outright winner and top-5/10 excluded (volatile);
+  // one leg per tournament still applies via matchId.
+  return /^gf_(top20_|make_cut_|h2h_)/.test(key);
 }
 
 function generateTwoOdds(allMarkets, options = {}) {
