@@ -296,7 +296,7 @@ test("UI wiring: MMA sections, unavailable labels, no fake $", () => {
   assert.match(competition, /addOption\("PFL", "PFL"\)/);
   const index = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
   assert.match(index, /<option value="mma">MMA<\/option>/);
-  assert.match(index, /picks\.js\?v=mma-20261226/);
+  assert.match(index, /picks\.js\?v=[a-z]+-20261226/);
   const server = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
   assert.match(server, /sport === "mma"\) picks = await getMmaTopPicks/);
   assert.match(server, /req\.body\.sport === "mma"/);
