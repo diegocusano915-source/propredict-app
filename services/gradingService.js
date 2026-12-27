@@ -17,6 +17,7 @@ const COMPETITIONS = {
   mma: ["UFC", "PFL"],
   nhl: ["NHL"],
   mlb: ["MLB"],
+  golf: ["PGA", "EUR", "LPGA"],
 };
 const VOID_AFTER_MS = 14 * 86400000; // no real result in 14d = void, never guessed
 
@@ -75,6 +76,11 @@ async function cachedResults(sport, competition, cache) {
     const schedule = await get("mlb-schedule");
     return (schedule?.results || []).map(r => ({ ...r,
       scoreLabel: `${r.homeScore}-${r.awayScore}` }));
+  }
+  if (sport === "golf") {
+    const data = await get(`${competition.toLowerCase()}-golf-data`);
+    const { eventResults } = require("../engines/golfEngine");
+    return (data?.pastEvents || []).flatMap(ev => eventResults(ev));
   }
   if (sport === "darts") {
     const data = await get("pdc-darts-data");

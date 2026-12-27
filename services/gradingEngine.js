@@ -32,8 +32,10 @@ const GRADEABLE_GROUPS = {
   nhl: ["winner", "puck_line", "totals", "team_totals", "periods"],
   // ESPN MLB inning linescores settle first-5 too.
   mlb: ["winner", "run_line", "totals", "team_totals", "first_five"],
+  // ESPN golf leaderboards settle winner/top-finish/make-cut/H2H.
+  golf: ["winner", "top_finish", "make_cut", "head_to_head"],
 };
-const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4, nhl: 20, mlb: 40 };
+const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4, nhl: 20, mlb: 40, golf: 12 };
 const MIN_PROB = 55, MAX_PROB = 92;
 
 function pickKey(sport, competition, matchId, marketKey) {
@@ -91,6 +93,9 @@ function selectOfficialPicks(sport, competition, grouped, nowMs = Date.now()) {
                  homePeriods?, awayPeriods? } (final incl. OT/SO)
    mlb:        { homeScore, awayScore, f5Home?, f5Away? }
                  (final incl. extra innings)
+   golf:       { position, tiedPosition, madeCut, totalStrokes,
+                 totalsBySlug } (one entry per player; home_team is
+                 the player, away_team the tournament)
    Returns "win" | "loss" | "void" | null (cannot grade yet). */
 const overUnder = (total, side, line) =>
   total === line ? "void" : (side === "over") === (total > line) ? "win" : "loss";
@@ -312,6 +317,31 @@ function gradeMlb(key, r) {
   return null;
 }
 
+function gradeGolf(key, r) {
+  if (!key || !key.startsWith("gf_")) return null;
+  if (key.startsWith("gf_winner_")) {
+    if (r.position == null) return null;
+    return r.position === 1 ? "win" : "loss"; // playoff winner is order 1
+  }
+  let m = key.match(/^gf_top(5|10|20)_/);
+  if (m) {
+    if (r.tiedPosition == null) return r.madeCut === false ? "loss" : null;
+    return r.tiedPosition <= Number(m[1]) ? "win" : "loss"; // ties included
+  }
+  if (key.startsWith("gf_make_cut_")) {
+    if (r.madeCut !== true && r.madeCut !== false) return null;
+    return r.madeCut ? "win" : "loss";
+  }
+  m = key.match(/^gf_h2h_(.+)$/);
+  if (m) {
+    const opp = r.totalsBySlug ? r.totalsBySlug[m[1]] : null;
+    if (r.totalStrokes == null || opp == null) return null;
+    return r.totalStrokes < opp ? "win"
+      : r.totalStrokes === opp ? "void" : "loss";
+  }
+  return null;
+}
+
 function gradePick(pick, result) {
   if (!pick || !result) return null;
   const key = pick.market_key || pick.marketKey;
@@ -324,6 +354,7 @@ function gradePick(pick, result) {
     case "mma": return gradeMma(key, result);
     case "nhl": return gradeNhl(key, result);
     case "mlb": return gradeMlb(key, result);
+    case "golf": return gradeGolf(key, result);
     default: return null;
   }
 }

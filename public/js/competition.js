@@ -54,6 +54,11 @@ window.updateCompetitionOptions = function updateCompetitionOptions() {
   } else if (window.currentSport === "mma") {
     window.addOption("UFC", "UFC");
     window.addOption("PFL", "PFL");
+  } else if (window.currentSport === "golf") {
+    // Golf: PGA Tour + DP World Tour + LPGA (real freemium data, cached).
+    window.addOption("PGA", "PGA Tour");
+    window.addOption("EUR", "DP World Tour");
+    window.addOption("LPGA", "LPGA");
   } else if (window.currentSport === "tabletennis") {
     window.addOption("ALL", "All Events");
   }
