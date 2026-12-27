@@ -257,7 +257,10 @@ function isSafeTwoOddsMarket(key) {
   // NFL safe legs: strong winner / plus spread / under a high
   // total / under a high team total / 1st-half under. Quarter
   // legs excluded (volatile, low scoring).
-  return /^nf_(winner_(home|away)|spread_(home|away)_\+|total_under_|team_total_(home|away)_under_|h1_total_under_)/.test(key);
+  if (/^nf_(winner_(home|away)|spread_(home|away)_\+|total_under_|team_total_(home|away)_under_|h1_total_under_)/.test(key)) return true;
+  // MMA safe legs: strong winner / goes the distance / over a
+  // rounds line. Method and under-rounds legs excluded (volatile).
+  return /^mm_(winner_(home|away)|distance_yes|rounds_over_)/.test(key);
 }
 
 function generateTwoOdds(allMarkets, options = {}) {

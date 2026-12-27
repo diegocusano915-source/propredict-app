@@ -14,6 +14,7 @@ const COMPETITIONS = {
   tennis: ["ATP", "WTA"],
   darts: ["PDC"],
   nfl: ["NFL"],
+  mma: ["UFC", "PFL"],
 };
 const VOID_AFTER_MS = 14 * 86400000; // no real result in 14d = void, never guessed
 
@@ -55,6 +56,13 @@ async function cachedResults(sport, competition, cache) {
     const schedule = await get("nfl-schedule");
     return (schedule?.results || []).map(r => ({ ...r,
       scoreLabel: `${r.homeScore}-${r.awayScore}` }));
+  }
+  if (sport === "mma") {
+    const data = await get(`${competition.toLowerCase()}-mma-data`);
+    return (data?.results || []).map(r => ({ ...r,
+      scoreLabel: r.winnerSide
+        ? `${r.winnerSide === "home" ? r.home : r.away} won${r.method ? " by " + r.method : ""}${r.finishRound ? " R" + r.finishRound : ""}`
+        : "draw / no contest" }));
   }
   if (sport === "darts") {
     const data = await get("pdc-darts-data");

@@ -8,7 +8,8 @@
    - Recorded only BEFORE kickoff; never edited afterwards.
    - Graded only against real final results from the same free
      feeds the engines use. Markets the free feeds cannot settle
-     (basketball periods, tennis 1st set, darts legs/180s/checkout)
+     (basketball periods, tennis 1st set, darts legs/180s/checkout,
+     MMA method where the feed lacks it)
      are never official picks.
    - ROI counts flat 1-unit stakes at recorded BOOKMAKER odds
      only. Model-fair odds never inflate ROI.
@@ -23,8 +24,12 @@ const GRADEABLE_GROUPS = {
   darts: ["winner"], // PDC feed has set score only: leg markets ungradeable
   // ESPN NFL linescores settle 1H/quarters too.
   nfl: ["winner", "spread", "totals", "team_totals", "first_half", "quarters"],
+  // ESPN finish round/clock settles winner/rounds/distance; method
+  // detail is missing for PFL (and some UFC finishes), so method
+  // markets are display-only, never official.
+  mma: ["winner", "rounds", "distance"],
 };
-const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12 };
+const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4 };
 const MIN_PROB = 55, MAX_PROB = 92;
 
 function pickKey(sport, competition, matchId, marketKey) {
@@ -76,6 +81,8 @@ function selectOfficialPicks(sport, competition, grouped, nowMs = Date.now()) {
    darts:      { homeSets, awaySets } (set score; winner only)
    nfl:        { homeScore, awayScore, htHome?, htAway?,
                  homeQuarters?, awayQuarters? }
+   mma:        { winnerSide, method?, finishRound?, finishClock?,
+                 scheduledRounds, distance? }
    Returns "win" | "loss" | "void" | null (cannot grade yet). */
 const overUnder = (total, side, line) =>
   total === line ? "void" : (side === "over") === (total > line) ? "win" : "loss";
@@ -207,6 +214,31 @@ function gradeNfl(key, r) {
   return null;
 }
 
+function gradeMma(key, r) {
+  if (key === "mm_winner_home" || key === "mm_winner_away") {
+    if (!r.winnerSide) return "void"; // draw / no contest
+    return (key.endsWith("_home") ? "home" : "away") === r.winnerSide
+      ? "win" : "loss";
+  }
+  let m = key.match(/^mm_method_(home|away)_(ko|submission|decision)$/);
+  if (m) {
+    if (!r.method || !r.winnerSide) return null; // feed lacks method: never guessed
+    return r.winnerSide === m[1] && r.method === m[2] ? "win" : "loss";
+  }
+  m = key.match(/^mm_rounds_(over|under)_([\d.]+)$/);
+  if (m) {
+    if (r.finishRound == null || r.finishClock == null) return null;
+    // Fight time in rounds: full rounds before + clock fraction.
+    const lasted = (r.finishRound - 1) + Math.min(r.finishClock, 300) / 300;
+    return overUnder(lasted, m[1], Number(m[2]));
+  }
+  if (key === "mm_distance_yes" || key === "mm_distance_no") {
+    if (r.distance !== true && r.distance !== false) return null;
+    return (key === "mm_distance_yes") === r.distance ? "win" : "loss";
+  }
+  return null;
+}
+
 function gradePick(pick, result) {
   if (!pick || !result) return null;
   const key = pick.market_key || pick.marketKey;
@@ -216,6 +248,7 @@ function gradePick(pick, result) {
     case "tennis": return gradeTennis(key, result);
     case "darts": return gradeDarts(key, result);
     case "nfl": return gradeNfl(key, result);
+    case "mma": return gradeMma(key, result);
     default: return null;
   }
 }

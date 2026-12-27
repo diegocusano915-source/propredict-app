@@ -51,6 +51,9 @@ window.updateCompetitionOptions = function updateCompetitionOptions() {
     window.addOption("WTA", "WTA");
   } else if (window.currentSport === "darts") {
     window.addOption("PDC", "PDC");
+  } else if (window.currentSport === "mma") {
+    window.addOption("UFC", "UFC");
+    window.addOption("PFL", "PFL");
   } else if (window.currentSport === "tabletennis") {
     window.addOption("ALL", "All Events");
   }

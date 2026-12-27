@@ -13,6 +13,8 @@
 // checkout unavailable — no free data, labelled, never invented).
 // NFL: Winner, Spread, Game/Team Totals, 1st Half, Quarters
 // (player props unavailable, labelled, never invented).
+// MMA: Winner, Method, Rounds Over/Under, Goes Distance
+// (method unavailable where the free feed lacks it, labelled).
 // Odds labelled bookmaker vs model-fair. No fake $ anywhere.
 // ==========================================================
 
@@ -56,7 +58,8 @@ window.normalizePicks = function normalizePicks(raw) {
   if (!raw) return [];
   const groups = ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time',
     'winner', 'spread', 'first_half', 'quarters',
-    'set_handicap', 'total_games', 'sets', 'first_set', 'leg_handicap', 'total_legs'];
+    'set_handicap', 'total_games', 'sets', 'first_set', 'leg_handicap', 'total_legs',
+    'method', 'rounds', 'distance'];
   const out = [];
   const push = (pick, group) => {
     const probPct = parseFloat(pick.adjustedProbability != null
@@ -76,6 +79,10 @@ window.normalizePicks = function normalizePicks(raw) {
         : String(pick.marketKey||'').startsWith('dt_leg_hcap') ? 'leg_handicap'
         : String(pick.marketKey||'').startsWith('dt_total_legs') ? 'total_legs'
         : String(pick.marketKey||'').startsWith('dt_winner') ? 'winner'
+        : String(pick.marketKey||'').startsWith('mm_method') ? 'method'
+        : String(pick.marketKey||'').startsWith('mm_rounds') ? 'rounds'
+        : String(pick.marketKey||'').startsWith('mm_distance') ? 'distance'
+        : String(pick.marketKey||'').startsWith('mm_winner') ? 'winner'
         : String(pick.marketKey||'').startsWith('nf_q') ? 'quarters'
         : String(pick.marketKey||'').startsWith('nf_h1') ? 'first_half'
         : String(pick.marketKey||'').startsWith('nf_spread') ? 'spread'
@@ -108,6 +115,7 @@ window.normalizePicks = function normalizePicks(raw) {
       expectedAwayGoals: pick.expectedAwayGoals,
       expectedHomePoints: pick.expectedHomePoints,
       expectedGames: pick.expectedGames, expectedLegs: pick.expectedLegs, tournament: pick.tournament, stage: pick.stage,
+      scheduledRounds: pick.scheduledRounds,
       expectedAwayPoints: pick.expectedAwayPoints,
       homeForm: pick.homeForm, awayForm: pick.awayForm,
     });
@@ -190,7 +198,7 @@ function populateDashboardWithRealData() {
     set('featuredOdds', featured.odds
       ? `${oddsLabel(featured)} odds: ${featured.odds.toFixed(2)}` : 'Odds: —');
     set('featuredTime', `📅 ${ko.date} · ${ko.times}`);
-    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League', NBA: '🏀 NBA', NCAAB: '🏀 NCAA', ATP: '🎾 ATP Tennis', WTA: '🎾 WTA Tennis', PDC: '🎯 PDC Darts', NFL: '🏈 NFL' };
+    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League', NBA: '🏀 NBA', NCAAB: '🏀 NCAA', ATP: '🎾 ATP Tennis', WTA: '🎾 WTA Tennis', PDC: '🎯 PDC Darts', NFL: '🏈 NFL', UFC: '🥊 UFC', PFL: '🥊 PFL' };
     set('featuredVenue', compNames[window.currentCompetition] || '🏟 ' + window.currentCompetition);
   }
 
@@ -314,6 +322,9 @@ const MARKET_SECTIONS = [
   ['first_set', '1st Set Winner'],
   ['leg_handicap', 'Leg Handicap'],
   ['total_legs', 'Total Legs Over / Under'],
+  ['method', 'Method of Victory'],
+  ['rounds', 'Rounds Over / Under'],
+  ['distance', 'Goes the Distance'],
   ['spread', 'Spread Handicap'],
   ['first_half', '1st Half (derived)'],
   ['quarters', 'Quarters (derived)'],
@@ -350,6 +361,8 @@ window.renderTopPicks = function renderTopPicks() {
         ? ['winner', 'set_handicap', 'total_games', 'sets', 'first_set']
       : window.currentSport === 'darts'
         ? ['winner', 'leg_handicap', 'total_legs']
+      : window.currentSport === 'mma'
+        ? ['winner', 'method', 'rounds', 'distance']
         : ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time'];
     const sections = MARKET_SECTIONS.filter(([g]) => sectionOrder.includes(g))
       .sort((a, b) => sectionOrder.indexOf(a[0]) - sectionOrder.indexOf(b[0]))
@@ -374,13 +387,16 @@ window.renderTopPicks = function renderTopPicks() {
       : window.currentSport === 'darts'
         ? { total_180s: 'Unavailable — no real 180s data on the free plan. Never invented.',
             first_leg_checkout: 'Unavailable — no real 1st-leg checkout data on the free plan. Never invented.' }
+      : window.currentSport === 'mma'
+        ? { method_of_victory: 'Unavailable — this promotion\'s free feed carries no method-of-victory data. Never invented.' }
         : {
           corners: 'Unavailable — no real corner data on the free plan. Never invented.',
           goal_kicks: 'Unavailable — no real goal-kick data on the free plan. Never invented.',
         });
     const unavailTitle = window.currentSport === 'basketball' || window.currentSport === 'nfl' ? 'Player Props'
       : window.currentSport === 'tennis' ? 'Aces · Double Faults'
-      : window.currentSport === 'darts' ? '180s · 1st Leg Checkout Under 40.5' : 'Corners · Goal Kicks';
+      : window.currentSport === 'darts' ? '180s · 1st Leg Checkout Under 40.5'
+      : window.currentSport === 'mma' ? 'Method Detail' : 'Corners · Goal Kicks';
     const unavailHtml = Object.values(unavail).map(t => `<p>${ppEsc(t)}</p>`).join('');
     card.innerHTML = `
       <button class="match-header pp-match-head" aria-expanded="${idx === 0}">
@@ -398,6 +414,7 @@ window.renderTopPicks = function renderTopPicks() {
           ${head.expectedHomePoints != null ? `· Expected points ${head.expectedHomePoints} – ${head.expectedAwayPoints}` : ''}
           ${head.expectedGames != null ? `· Expected games ${head.expectedGames}` : ''}
           ${head.expectedLegs != null ? `· Expected legs ${head.expectedLegs}` : ''}
+          ${head.scheduledRounds != null ? `· ${head.scheduledRounds} rounds` : ''}
           ${head.stage ? `· ${ppEsc(head.stage)}` : ''}
           ${head.tournament ? `· ${ppEsc(head.tournament)}` : ''}
           · Odds labelled Bookmaker (real price) or Model fair (1 ÷ probability).</p>

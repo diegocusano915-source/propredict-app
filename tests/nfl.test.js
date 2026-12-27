@@ -239,7 +239,7 @@ test("UI wiring: NFL sections, player props label, no fake $, asset version", ()
   assert.match(picksJs, /Player Props/);
   assert.doesNotMatch(picksJs, /Your stake|Potential Return/);
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
-  assert.match(html, /picks\.js\?v=nfl-20261226/);
+  assert.match(html, /picks\.js\?v=[a-z]+-20261226/); // version bumped per sport PR
   assert.match(html, /<option value="nfl">NFL<\/option>/);
   const server = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
   assert.match(server, /sport === "nfl"\) picks = await getNFLTopPicks/);
