@@ -66,6 +66,7 @@ const { getRugbyUnionTopPicks } = require("./engines/rugbyUnionEngine");
 const { getMLBTopPicks } = require("./engines/mlbEngine");
 const { getTennisTopPicks } = require("./engines/tennisEngine");
 const { getDartsTopPicks } = require("./engines/dartsEngine");
+const { getMmaTopPicks } = require("./engines/mmaEngine");
 const { getTableTennisTopPicks } = require("./engines/tableTennisEngine");
 const { calculateAccumulator, generateSmartAccumulator, generateTwoOdds } = require("./services/accumulatorEngine");
 const { pickStore } = require("./services/pickStore");
@@ -613,6 +614,7 @@ app.get("/api/tennis/teams/:competition", (req, res) => res.status(503).json({ e
 app.get("/api/rugby-league/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
 app.get("/api/rugby-union/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
 app.get("/api/darts/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
+app.get("/api/mma/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
 app.get("/api/table-tennis/teams/:competition", (req, res) => res.status(503).json({ error: "No live data source for this sport yet", teams: [] }));
 
 /* Team endpoints share the football-data queue + persistent cache
@@ -684,16 +686,16 @@ app.get("/api/admin/data-diagnostics", authenticateToken, requireAdmin, (req, re
 });
 
 app.get("/api/top-picks/:sport/:competition", async (req, res) => {
-  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballTopPicks(competition); else if (sport === "basketball") picks = await getBasketballTopPicks(competition); else if (sport === "tennis") picks = await getTennisTopPicks(competition); else if (sport === "darts") picks = await getDartsTopPicks(competition); else if (sport === "nfl") picks = await getNFLTopPicks(competition); else picks = []; recordOfficialPicks(sport, competition, picks).catch(() => {}); res.json({ sport, competition, topPicks: picks }); } catch (e) { res.json({ topPicks: [] }); }
+  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballTopPicks(competition); else if (sport === "basketball") picks = await getBasketballTopPicks(competition); else if (sport === "tennis") picks = await getTennisTopPicks(competition); else if (sport === "darts") picks = await getDartsTopPicks(competition); else if (sport === "nfl") picks = await getNFLTopPicks(competition); else if (sport === "mma") picks = await getMmaTopPicks(competition); else picks = []; recordOfficialPicks(sport, competition, picks).catch(() => {}); res.json({ sport, competition, topPicks: picks }); } catch (e) { res.json({ topPicks: [] }); }
 });
 
 app.get("/api/elite/:sport/:competition", authenticateToken, requirePro, async (req, res) => {
-  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballTopPicks(competition); else if (sport === "basketball") picks = await getBasketballTopPicks(competition); else if (sport === "tennis") picks = await getTennisTopPicks(competition); else if (sport === "darts") picks = await getDartsTopPicks(competition); else if (sport === "nfl") picks = await getNFLTopPicks(competition); else picks = []; res.json({ sport, competition, elitePicks: picks || [] }); } catch (e) { res.json({ elitePicks: [] }); }
+  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballTopPicks(competition); else if (sport === "basketball") picks = await getBasketballTopPicks(competition); else if (sport === "tennis") picks = await getTennisTopPicks(competition); else if (sport === "darts") picks = await getDartsTopPicks(competition); else if (sport === "nfl") picks = await getNFLTopPicks(competition); else if (sport === "mma") picks = await getMmaTopPicks(competition); else picks = []; res.json({ sport, competition, elitePicks: picks || [] }); } catch (e) { res.json({ elitePicks: [] }); }
 });
 
 app.post("/api/accumulator", (req, res) => { try { res.json(calculateAccumulator(req.body.selections || [])); } catch (e) { res.json({ combinedProbability: 0 }); } });
-app.post("/api/accumulator/smart", authenticateToken, requirePro, async (req, res) => { try { const markets = req.body.sport === "basketball" ? await getBasketballTopPicks(req.body.competition || "NBA") : req.body.sport === "tennis" ? await getTennisTopPicks(req.body.competition || "ATP") : req.body.sport === "darts" ? await getDartsTopPicks(req.body.competition || "PDC") : req.body.sport === "nfl" ? await getNFLTopPicks(req.body.competition || "NFL") : await getFootballTopPicks(req.body.competition || "PL"); res.json(generateSmartAccumulator(markets || {}, { tier: req.body.riskProfile || "balanced", sport: req.body.sport })); } catch (e) { res.json({ selections: [] }); } });
-app.post("/api/accumulator/two-odds", authenticateToken, async (req, res) => { try { const markets = req.body.sport === "basketball" ? await getBasketballTopPicks(req.body.competition || "NBA") : req.body.sport === "tennis" ? await getTennisTopPicks(req.body.competition || "ATP") : req.body.sport === "darts" ? await getDartsTopPicks(req.body.competition || "PDC") : req.body.sport === "nfl" ? await getNFLTopPicks(req.body.competition || "NFL") : await getFootballTopPicks(req.body.competition || "PL"); res.json(generateTwoOdds(markets || {}, {})); } catch (e) { res.json({ selections: [], reason: "Could not load real fixtures." }); } });
+app.post("/api/accumulator/smart", authenticateToken, requirePro, async (req, res) => { try { const markets = req.body.sport === "basketball" ? await getBasketballTopPicks(req.body.competition || "NBA") : req.body.sport === "tennis" ? await getTennisTopPicks(req.body.competition || "ATP") : req.body.sport === "darts" ? await getDartsTopPicks(req.body.competition || "PDC") : req.body.sport === "nfl" ? await getNFLTopPicks(req.body.competition || "NFL") : req.body.sport === "mma" ? await getMmaTopPicks(req.body.competition || "UFC") : await getFootballTopPicks(req.body.competition || "PL"); res.json(generateSmartAccumulator(markets || {}, { tier: req.body.riskProfile || "balanced", sport: req.body.sport })); } catch (e) { res.json({ selections: [] }); } });
+app.post("/api/accumulator/two-odds", authenticateToken, async (req, res) => { try { const markets = req.body.sport === "basketball" ? await getBasketballTopPicks(req.body.competition || "NBA") : req.body.sport === "tennis" ? await getTennisTopPicks(req.body.competition || "ATP") : req.body.sport === "darts" ? await getDartsTopPicks(req.body.competition || "PDC") : req.body.sport === "nfl" ? await getNFLTopPicks(req.body.competition || "NFL") : req.body.sport === "mma" ? await getMmaTopPicks(req.body.competition || "UFC") : await getFootballTopPicks(req.body.competition || "PL"); res.json(generateTwoOdds(markets || {}, {})); } catch (e) { res.json({ selections: [], reason: "Could not load real fixtures." }); } });
 /* Public graded record: official picks recorded pre-kickoff,
    graded against real results. Accuracy/ROI/calibration by
    sport and market; ROI at recorded bookmaker odds only. */
@@ -1372,7 +1374,8 @@ initializeAuthTables().then(() => {
       const getPicks = (sport, comp) => sport === "football" ? getFootballTopPicks(comp)
         : sport === "basketball" ? getBasketballTopPicks(comp)
         : sport === "tennis" ? getTennisTopPicks(comp)
-        : sport === "nfl" ? getNFLTopPicks(comp) : getDartsTopPicks(comp);
+        : sport === "nfl" ? getNFLTopPicks(comp)
+        : sport === "mma" ? getMmaTopPicks(comp) : getDartsTopPicks(comp);
       const sweep = () => gradingSweep(getPicks)
         .then(r => console.log("[grading]", JSON.stringify(r)))
         .catch(e => console.error("[grading] failed:", e.message));
