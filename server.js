@@ -68,12 +68,9 @@ const { getTennisTopPicks } = require("./engines/tennisEngine");
 const { getDartsTopPicks } = require("./engines/dartsEngine");
 const { getTableTennisTopPicks } = require("./engines/tableTennisEngine");
 const { calculateAccumulator, generateSmartAccumulator, generateTwoOdds } = require("./services/accumulatorEngine");
-const {
-  recordPick,
-  updatePickResult,
-  getPerformanceSummary,
-  getPerformanceLog
-} = require("./services/performanceEngine");
+const { pickStore } = require("./services/pickStore");
+const { recordOfficialPicks, gradePending, gradingSweep, publicRecord } =
+  require("./services/gradingService");
 
 /* ===========================
    EXPRESS INIT
@@ -687,7 +684,7 @@ app.get("/api/admin/data-diagnostics", authenticateToken, requireAdmin, (req, re
 });
 
 app.get("/api/top-picks/:sport/:competition", async (req, res) => {
-  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballTopPicks(competition); else if (sport === "basketball") picks = await getBasketballTopPicks(competition); else if (sport === "tennis") picks = await getTennisTopPicks(competition); else if (sport === "darts") picks = await getDartsTopPicks(competition); else picks = []; res.json({ sport, competition, topPicks: picks }); } catch (e) { res.json({ topPicks: [] }); }
+  try { let picks; const { sport, competition } = req.params; if (sport === "football") picks = await getFootballTopPicks(competition); else if (sport === "basketball") picks = await getBasketballTopPicks(competition); else if (sport === "tennis") picks = await getTennisTopPicks(competition); else if (sport === "darts") picks = await getDartsTopPicks(competition); else picks = []; recordOfficialPicks(sport, competition, picks).catch(() => {}); res.json({ sport, competition, topPicks: picks }); } catch (e) { res.json({ topPicks: [] }); }
 });
 
 app.get("/api/elite/:sport/:competition", authenticateToken, requirePro, async (req, res) => {
@@ -697,10 +694,14 @@ app.get("/api/elite/:sport/:competition", authenticateToken, requirePro, async (
 app.post("/api/accumulator", (req, res) => { try { res.json(calculateAccumulator(req.body.selections || [])); } catch (e) { res.json({ combinedProbability: 0 }); } });
 app.post("/api/accumulator/smart", authenticateToken, requirePro, async (req, res) => { try { const markets = req.body.sport === "basketball" ? await getBasketballTopPicks(req.body.competition || "NBA") : req.body.sport === "tennis" ? await getTennisTopPicks(req.body.competition || "ATP") : req.body.sport === "darts" ? await getDartsTopPicks(req.body.competition || "PDC") : await getFootballTopPicks(req.body.competition || "PL"); res.json(generateSmartAccumulator(markets || {}, { tier: req.body.riskProfile || "balanced", sport: req.body.sport })); } catch (e) { res.json({ selections: [] }); } });
 app.post("/api/accumulator/two-odds", authenticateToken, async (req, res) => { try { const markets = req.body.sport === "basketball" ? await getBasketballTopPicks(req.body.competition || "NBA") : req.body.sport === "tennis" ? await getTennisTopPicks(req.body.competition || "ATP") : req.body.sport === "darts" ? await getDartsTopPicks(req.body.competition || "PDC") : await getFootballTopPicks(req.body.competition || "PL"); res.json(generateTwoOdds(markets || {}, {})); } catch (e) { res.json({ selections: [], reason: "Could not load real fixtures." }); } });
-app.post("/api/performance/record", authenticateToken, requireAdmin, (req, res) => { try { res.json(recordPick(req.body)); } catch { res.json({ error: "Failed" }); } });
-app.post("/api/performance/result", authenticateToken, requireAdmin, (req, res) => { try { res.json(updatePickResult(req.body.id, req.body.result)); } catch { res.json({ error: "Failed" }); } });
-app.get("/api/performance/summary", (req, res) => { res.json(getPerformanceSummary()); });
-app.get("/api/performance/log", authenticateToken, requirePro, (req, res) => { res.json(getPerformanceLog()); });
+/* Public graded record: official picks recorded pre-kickoff,
+   graded against real results. Accuracy/ROI/calibration by
+   sport and market; ROI at recorded bookmaker odds only. */
+app.get("/api/record", async (req, res) => { try { res.json(await publicRecord()); } catch { res.json({ overall: { settled: 0, pending: 0 }, building: true, recent: [], pendingPicks: [] }); } });
+app.post("/api/performance/result", authenticateToken, requireAdmin, async (req, res) => { const r = ["win","loss","void"].includes(req.body.result) ? req.body.result : null; if (!r || !req.body.id) return res.status(400).json({ error: "Invalid result" }); res.json({ ok: await pickStore.updateGrade(req.body.id, { result: r, finalScore: "admin graded" }) }); });
+app.post("/api/admin/grade", authenticateToken, requireAdmin, async (req, res) => { try { res.json(await gradePending()); } catch { res.json({ error: "Grading failed" }); } });
+app.get("/api/performance/summary", async (req, res) => { try { const r = await publicRecord(); const o = r.overall; res.json({ totalPicks: o.picks, settledPicks: o.settled, wins: o.wins, losses: o.losses, winRate: o.accuracy ?? 0, averageProbability: o.avgProbability ?? 0, roi: o.roi ?? 0, building: r.building }); } catch { res.json({ totalPicks: 0, settledPicks: 0, wins: 0, losses: 0, winRate: 0, roi: 0, building: true }); } });
+app.get("/api/performance/log", authenticateToken, requirePro, async (req, res) => { try { const r = await publicRecord(); res.json([...r.recent.map(p => ({ ...p, status: p.result })), ...r.pendingPicks.map(p => ({ ...p, status: "pending" }))]); } catch { res.json([]); } });
 
 /* ==================================================
    ================= AUTO-POST BOT v3 ================
@@ -1364,6 +1365,18 @@ initializeAuthTables().then(() => {
         .catch(e => console.error("[preload] failed:", e.message));
       setTimeout(preload, 20000);
       setInterval(preload, 6 * 60 * 60 * 1000);
+    }
+    // Grading sweep: record official picks pre-kickoff + grade
+    // pending picks from cached real results (no extra API calls).
+    if (process.env.GRADING_SWEEP !== "0") {
+      const getPicks = (sport, comp) => sport === "football" ? getFootballTopPicks(comp)
+        : sport === "basketball" ? getBasketballTopPicks(comp)
+        : sport === "tennis" ? getTennisTopPicks(comp) : getDartsTopPicks(comp);
+      const sweep = () => gradingSweep(getPicks)
+        .then(r => console.log("[grading]", JSON.stringify(r)))
+        .catch(e => console.error("[grading] failed:", e.message));
+      setTimeout(sweep, 45000);
+      setInterval(sweep, 6 * 60 * 60 * 1000);
     }
     // Catch up on wake + re-check every 30 min while awake
     setTimeout(() => catchUpNews("boot"), 15000);

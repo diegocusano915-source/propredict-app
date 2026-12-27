@@ -40,7 +40,7 @@
   <link rel="stylesheet" href="styles.css?v=emerald-20261226">
   <link rel="stylesheet" href="styles-v2.css?v=emerald-20261226">
   <link rel="stylesheet" href="styles-ui.css?v=emerald-20261226">
-  <link rel="stylesheet" href="home-emerald.css?v=football-20261226">
+  <link rel="stylesheet" href="home-emerald.css?v=grading-20261226">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
@@ -412,8 +412,9 @@
 </div></section>
 
 <section class="emerald-section"><div class="emerald-kicker">PUBLIC RECORD</div><h2 class="big">Building a graded record.</h2>
-<div class="emerald-record"><div class="emerald-tile"><div class="emerald-stat">W–L</div><p class="emerald-muted">Every published pick graded against the real result. Wins, losses, hit rate — public.</p></div>
-<div class="emerald-tile"><div class="emerald-stat">ROI</div><p class="emerald-muted">Tracked at real bookmaker odds, not model prices. No invented accuracy claims, ever.</p></div></div></section>
+<div class="emerald-record"><div class="emerald-tile"><div class="emerald-stat" id="recordWL">W–L</div><p class="emerald-muted">One official pick per match, recorded before kickoff, graded against the real result.</p><div id="recordBySport"></div></div>
+<div class="emerald-tile"><div class="emerald-stat"><span id="recordAccuracy">—</span></div><p class="emerald-muted">Accuracy on settled picks. ROI <b id="recordROI">—</b> at recorded bookmaker odds only — model prices never count.</p><p class="emerald-muted" id="recordNote">Building the graded record.</p></div></div>
+<div class="emerald-tile" style="margin-top:16px"><h3>Recent graded picks</h3><div id="recordRecent"><p class="emerald-muted">Loading record…</p></div></div></section>
 
 <section class="emerald-section"><div class="emerald-kicker">MORE MARKETS</div><h2 class="big">Your markets, one engine.</h2>
 <div class="emerald-grid">
@@ -726,7 +727,7 @@
   <!-- Theme Toggle -->
   <script>(function(){const b=document.getElementById('themeToggleBtn'),i=document.getElementById('themeIcon'),t=document.getElementById('themeText');if(!b)return;let c=localStorage.getItem('propredict_theme')||'dark';function a(th){const r=document.documentElement;if(th==='light'){r.style.setProperty('--bg-primary','#f5f7fa');r.style.setProperty('--text-primary','#1a1a2e');i.textContent='☀️';t.textContent=window.I18N?window.I18N.t('header.light'):'Light';}else{r.style.setProperty('--bg-primary','#0b1220');r.style.setProperty('--text-primary','#ffffff');i.textContent='🌙';t.textContent=window.I18N?window.I18N.t('header.dark'):'Dark';}localStorage.setItem('propredict_theme',th);c=th;}b.addEventListener('click',()=>{a(c==='dark'?'light':'dark');});a(c);})();</script>
 
-  <script src="/js/home-emerald.js?v=emerald-20261226"></script>
+  <script src="/js/home-emerald.js?v=emerald-20261226"></script><script src="/js/record.js?v=grading-20261226"></script>
 
   <div id='tawk_69dff5770092d61c3637ee24'></div>
   <script type="text/javascript">var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date(); (function(){ var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0]; s1.async=true; s1.src='https://embed.tawk.to/69dff5770092d61c3637ee24/1jmb0dl5h'; s1.charset='UTF-8'; s1.setAttribute('crossorigin','*'); s0.parentNode.insertBefore(s1,s0); })(); </script>

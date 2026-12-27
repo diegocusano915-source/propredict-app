@@ -1,0 +1,259 @@
+"use strict";
+/* ==========================================================
+   ProPredict grading engine — pure logic, no I/O.
+
+   Official record rules (honest by construction):
+   - ONE official pick per match: the strongest GRADEABLE market
+     the engine published, probability 55–92%, real sample size.
+   - Recorded only BEFORE kickoff; never edited afterwards.
+   - Graded only against real final results from the same free
+     feeds the engines use. Markets the free feeds cannot settle
+     (basketball periods, tennis 1st set, darts legs/180s/checkout)
+     are never official picks.
+   - ROI counts flat 1-unit stakes at recorded BOOKMAKER odds
+     only. Model-fair odds never inflate ROI.
+========================================================== */
+const crypto = require("crypto");
+
+/* Groups whose markets can be settled from free-feed final scores. */
+const GRADEABLE_GROUPS = {
+  football: ["h2h", "double_chance", "totals", "btts", "team_totals", "half_time"],
+  basketball: ["winner", "spread", "totals", "team_totals"],
+  tennis: ["winner", "set_handicap", "total_games", "sets"],
+  darts: ["winner"], // PDC feed has set score only: leg markets ungradeable
+};
+const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4 };
+const MIN_PROB = 55, MAX_PROB = 92;
+
+function pickKey(sport, competition, matchId, marketKey) {
+  return crypto.createHash("sha256")
+    .update(`${sport}|${competition}|${matchId}|${marketKey}`).digest("hex").slice(0, 32);
+}
+
+/* Flatten grouped engine picks -> official picks (one per match).
+   nowMs: only matches kicking off in the future are recorded, so a
+   pick can never be "recorded" after its result is knowable. */
+function selectOfficialPicks(sport, competition, grouped, nowMs = Date.now()) {
+  const groups = GRADEABLE_GROUPS[sport] || [];
+  const byMatch = new Map();
+  for (const group of groups) {
+    for (const pick of (grouped && grouped[group]) || []) {
+      const prob = Number(pick.probability);
+      if (!(prob >= MIN_PROB && prob <= MAX_PROB)) continue;
+      if ((pick.sampleSize || 0) < (MIN_SAMPLE[sport] || 6)) continue;
+      const kickoff = pick.matchDate ? new Date(pick.matchDate).getTime() : NaN;
+      if (!Number.isFinite(kickoff) || kickoff <= nowMs) continue;
+      const id = String(pick.matchId || `${pick.homeTeam}|${pick.awayTeam}|${pick.matchDate}`);
+      const current = byMatch.get(id);
+      if (!current || prob > current.probability)
+        byMatch.set(id, { ...pick, group: pick.group || group, _matchId: id });
+    }
+  }
+  return [...byMatch.values()].map(p => ({
+    pick_key: pickKey(sport, competition, p._matchId, p.marketKey),
+    sport, competition,
+    match_id: p._matchId,
+    home_team: p.homeTeam, away_team: p.awayTeam,
+    match_date: new Date(p.matchDate).toISOString(),
+    market_key: p.marketKey, market_label: p.market, market_group: p.group,
+    probability: Math.round(Number(p.probability) * 10) / 10,
+    odds: Number(p.odds) > 1 ? Number(p.odds) : null,
+    odds_source: p.oddsSource === "bookmaker" ? "bookmaker" : "model-fair",
+    confidence: p.confidence || null,
+    sample_size: p.sampleSize || null,
+    status: "pending", result: null, final_score: null,
+    recorded_at: new Date(nowMs).toISOString(), graded_at: null,
+  }));
+}
+
+/* ---------- grading one pick against a real final result ----------
+   result shapes by sport:
+   football:   { homeGoals, awayGoals, htHome?, htAway? }
+   basketball: { homeScore, awayScore }
+   tennis:     { homeSets, awaySets, homeGames, awayGames }
+   darts:      { homeSets, awaySets } (set score; winner only)
+   Returns "win" | "loss" | "void" | null (cannot grade yet). */
+const overUnder = (total, side, line) =>
+  total === line ? "void" : (side === "over") === (total > line) ? "win" : "loss";
+
+function gradeFootball(key, r) {
+  let k = key, home = r.homeGoals, away = r.awayGoals;
+  if (k.startsWith("ht_")) {
+    if (r.htHome == null || r.htAway == null) return null;
+    k = k.slice(3); home = r.htHome; away = r.htAway;
+  }
+  if (home == null || away == null) return null;
+  const total = home + away;
+  if (k === "home_win") return home > away ? "win" : "loss";
+  if (k === "away_win") return away > home ? "win" : "loss";
+  if (k === "draw") return home === away ? "win" : "loss";
+  if (k === "home_or_draw") return home >= away ? "win" : "loss";
+  if (k === "away_or_draw") return away >= home ? "win" : "loss";
+  if (k === "home_or_away") return home !== away ? "win" : "loss";
+  if (k === "btts_yes") return home > 0 && away > 0 ? "win" : "loss";
+  if (k === "btts_no") return home === 0 || away === 0 ? "win" : "loss";
+  let m = k.match(/^(home_|away_)?(over|under)_([\d.]+)$/);
+  if (m) {
+    const t = m[1] === "home_" ? home : m[1] === "away_" ? away : total;
+    return overUnder(t, m[2], Number(m[3]));
+  }
+  return null;
+}
+
+function gradeBasketball(key, r) {
+  const { homeScore: home, awayScore: away } = r;
+  if (home == null || away == null) return null;
+  const margin = home - away, total = home + away;
+  if (key === "bb_winner_home") return margin > 0 ? "win" : "loss";
+  if (key === "bb_winner_away") return margin < 0 ? "win" : "loss";
+  let m = key.match(/^bb_spread_(home|away)_([+-]?[\d.]+)$/);
+  if (m) { // home -5.5 covers when margin > 5.5; home +5.5 when margin > -5.5
+    const covered = (m[1] === "home" ? margin : -margin) + Number(m[2]);
+    return covered === 0 ? "void" : covered > 0 ? "win" : "loss";
+  }
+  m = key.match(/^bb_total_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(total, m[1], Number(m[2]));
+  m = key.match(/^bb_team_total_(home|away)_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(m[1] === "home" ? home : away, m[2], Number(m[3]));
+  return null; // periods: free feeds carry no period scores
+}
+
+function gradeTennis(key, r) {
+  const { homeSets, awaySets, homeGames, awayGames } = r;
+  if (homeSets == null || awaySets == null) return null;
+  if (key === "tn_winner_home") return homeSets > awaySets ? "win" : "loss";
+  if (key === "tn_winner_away") return awaySets > homeSets ? "win" : "loss";
+  let m = key.match(/^tn_set_hcap_(home|away)_([+-][\d.]+)$/);
+  if (m) {
+    const diff = (m[1] === "home" ? homeSets - awaySets : awaySets - homeSets)
+      + Number(m[2]);
+    return diff === 0 ? "void" : diff > 0 ? "win" : "loss";
+  }
+  m = key.match(/^tn_game_hcap_(home|away)_([+-]?[\d.]+)$/);
+  if (m) {
+    if (homeGames == null || awayGames == null) return null;
+    const diff = (m[1] === "home" ? homeGames - awayGames : awayGames - homeGames)
+      + Number(m[2]);
+    return diff === 0 ? "void" : diff > 0 ? "win" : "loss";
+  }
+  m = key.match(/^tn_total_games_(over|under)_([\d.]+)$/);
+  if (m) {
+    if (homeGames == null || awayGames == null) return null;
+    return overUnder(homeGames + awayGames, m[1], Number(m[2]));
+  }
+  m = key.match(/^tn_sets_(over|under)_([\d.]+)b?$/);
+  if (m) return overUnder(homeSets + awaySets, m[1], Number(m[2]));
+  return null; // 1st set: not in parsed results
+}
+
+function gradeDarts(key, r) {
+  if (r.homeSets == null || r.awaySets == null) return null;
+  if (key === "dt_winner_home") return r.homeSets > r.awaySets ? "win" : "loss";
+  if (key === "dt_winner_away") return r.awaySets > r.homeSets ? "win" : "loss";
+  return null; // leg markets need leg scores the free feed lacks
+}
+
+function gradePick(pick, result) {
+  if (!pick || !result) return null;
+  const key = pick.market_key || pick.marketKey;
+  switch (pick.sport) {
+    case "football": return gradeFootball(key, result);
+    case "basketball": return gradeBasketball(key, result);
+    case "tennis": return gradeTennis(key, result);
+    case "darts": return gradeDarts(key, result);
+    default: return null;
+  }
+}
+
+/* ---------- name matching for result lookup ---------- */
+function normalizeName(name) {
+  return String(name || "").toLowerCase().normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\b(fc|cf|sc|afc|ac|ss|as|rc|cd|ud|sd|club|de|the)\b/g, "")
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+function namesMatch(a, b) {
+  const na = normalizeName(a), nb = normalizeName(b);
+  if (!na || !nb) return false;
+  if (na === nb || na.includes(nb) || nb.includes(na)) return true;
+  const ta = na.split(" "), tb = nb.split(" ");
+  if (ta[ta.length - 1] === tb[tb.length - 1] && ta[0][0] === tb[0][0]) return true;
+  return tb.filter(t => ta.includes(t)).length >= Math.min(2, tb.length);
+}
+
+/* Find the real result for a pick: exact match id first, then
+   home/away names within ±2 days of the recorded kickoff. */
+function findResult(pick, results) {
+  const kickoff = new Date(pick.match_date).getTime();
+  for (const r of results || []) {
+    if (r.matchId != null && String(r.matchId) === String(pick.match_id)
+        && namesMatch(r.home, pick.home_team) && namesMatch(r.away, pick.away_team)) return r;
+  }
+  let best = null, bestGap = Infinity;
+  for (const r of results || []) {
+    if (!namesMatch(r.home, pick.home_team) || !namesMatch(r.away, pick.away_team))
+      continue;
+    const gap = Math.abs(new Date(r.playedOn).getTime() - kickoff);
+    if (Number.isFinite(gap) && gap <= 2 * 86400000 && gap < bestGap) {
+      best = r; bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/* ---------- summary: accuracy, ROI, calibration ---------- */
+function bucketStats(rows) {
+  const settled = rows.filter(r => r.result === "win" || r.result === "loss");
+  const wins = settled.filter(r => r.result === "win").length;
+  // ROI: flat 1u, recorded bookmaker odds only.
+  const priced = settled.filter(r => r.odds_source === "bookmaker" && r.odds > 1);
+  const profit = priced.reduce((s, r) =>
+    s + (r.result === "win" ? r.odds - 1 : -1), 0);
+  return {
+    picks: rows.length,
+    pending: rows.filter(r => r.status === "pending").length,
+    settled: settled.length,
+    wins, losses: settled.length - wins,
+    voids: rows.filter(r => r.result === "void").length,
+    accuracy: settled.length ? Math.round(1000 * wins / settled.length) / 10 : null,
+    avgProbability: settled.length
+      ? Math.round(10 * settled.reduce((s, r) => s + Number(r.probability), 0)
+          / settled.length) / 10 : null,
+    roiPicks: priced.length,
+    roi: priced.length ? Math.round(1000 * profit / priced.length) / 10 : null,
+    profitUnits: priced.length ? Math.round(profit * 100) / 100 : null,
+  };
+}
+
+function summarize(rows) {
+  const all = rows || [];
+  const bySport = {}, byMarket = {};
+  for (const sport of [...new Set(all.map(r => r.sport))])
+    bySport[sport] = bucketStats(all.filter(r => r.sport === sport));
+  for (const group of [...new Set(all.map(r => r.market_group).filter(Boolean))])
+    byMarket[group] = bucketStats(all.filter(r => r.market_group === group));
+  const bands = [[55, 65], [65, 75], [75, 85], [85, 92.01]];
+  const calibration = bands.map(([lo, hi]) => {
+    const inBand = all.filter(r => Number(r.probability) >= lo
+      && Number(r.probability) < hi);
+    const s = bucketStats(inBand);
+    return { band: `${lo}–${Math.floor(hi)}%`, settled: s.settled,
+             predicted: s.avgProbability, actual: s.accuracy };
+  });
+  const overall = bucketStats(all);
+  return {
+    overall, bySport, byMarket, calibration,
+    // Honest label: small samples prove nothing yet.
+    building: overall.settled < 30,
+    note: overall.settled === 0
+      ? "Building the graded record — no settled picks yet. No accuracy claimed."
+      : overall.settled < 30
+        ? `Building the graded record — ${overall.settled} settled pick(s). Small sample, treat with care.`
+        : "Graded against real results. ROI at recorded bookmaker odds, flat 1-unit stakes.",
+  };
+}
+
+module.exports = {
+  GRADEABLE_GROUPS, MIN_SAMPLE, selectOfficialPicks, gradePick,
+  findResult, namesMatch, summarize, bucketStats, pickKey,
+};
