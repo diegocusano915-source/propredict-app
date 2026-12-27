@@ -17,6 +17,8 @@
 // (method unavailable where the free feed lacks it, labelled).
 // Golf: Winner, Top 5/10/20, Make Cut, Head-to-Head
 // (make-cut unavailable in limited-field no-cut events, labelled).
+// Rugby union/league: Winner (3-way), Handicap, Game/Team
+// Totals, Half Time derived (try-scorer unavailable, labelled).
 // Odds labelled bookmaker vs model-fair. No fake $ anywhere.
 // ==========================================================
 
@@ -62,7 +64,7 @@ window.normalizePicks = function normalizePicks(raw) {
     'winner', 'spread', 'first_half', 'quarters',
     'set_handicap', 'total_games', 'sets', 'first_set', 'leg_handicap', 'total_legs',
     'method', 'rounds', 'distance', 'puck_line', 'periods', 'run_line', 'first_five',
-    'top_finish', 'make_cut', 'head_to_head'];
+    'top_finish', 'make_cut', 'head_to_head', 'handicap'];
   const out = [];
   const push = (pick, group) => {
     const probPct = parseFloat(pick.adjustedProbability != null
@@ -98,6 +100,11 @@ window.normalizePicks = function normalizePicks(raw) {
         : String(pick.marketKey||'').startsWith('bb_winner') ? 'winner'
         : String(pick.marketKey||'').startsWith('bb_team_total') ? 'team_totals'
         : String(pick.marketKey||'').startsWith('bb_total') ? 'totals'
+        : /^r[ul]_ht_/.test(pick.marketKey||'') ? 'half_time'
+        : /^r[ul]_handicap/.test(pick.marketKey||'') ? 'handicap'
+        : /^r[ul]_winner/.test(pick.marketKey||'') ? 'winner'
+        : /^r[ul]_team_total/.test(pick.marketKey||'') ? 'team_totals'
+        : /^r[ul]_total/.test(pick.marketKey||'') ? 'totals'
         : String(pick.marketKey||'').startsWith('ht_') ? 'half_time'
         : String(pick.marketKey||'').includes('_or_') ? 'double_chance'
         : String(pick.marketKey||'').startsWith('btts') ? 'btts'
@@ -202,7 +209,7 @@ function populateDashboardWithRealData() {
     set('featuredOdds', featured.odds
       ? `${oddsLabel(featured)} odds: ${featured.odds.toFixed(2)}` : 'Odds: —');
     set('featuredTime', `📅 ${ko.date} · ${ko.times}`);
-    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League', NBA: '🏀 NBA', NCAAB: '🏀 NCAA', ATP: '🎾 ATP Tennis', WTA: '🎾 WTA Tennis', PDC: '🎯 PDC Darts', NFL: '🏈 NFL', UFC: '🥊 UFC', PFL: '🥊 PFL', PGA: '⛳ PGA Tour', EUR: '⛳ DP World Tour', LPGA: '⛳ LPGA' };
+    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League', NBA: '🏀 NBA', NCAAB: '🏀 NCAA', ATP: '🎾 ATP Tennis', WTA: '🎾 WTA Tennis', PDC: '🎯 PDC Darts', NFL: '🏈 NFL', UFC: '🥊 UFC', PFL: '🥊 PFL', PGA: '⛳ PGA Tour', EUR: '⛳ DP World Tour', LPGA: '⛳ LPGA', TOP14: '🏉 Top 14', PREMIERSHIP: '🏉 Premiership', URC: '🏉 United Rugby Championship', CHAMPIONS: '🏉 Champions Cup', SIXNATIONS: '🏉 Six Nations', SUPERRUGBY: '🏉 Super Rugby Pacific', NRL: '🏉 NRL' };
     set('featuredVenue', compNames[window.currentCompetition] || '🏟 ' + window.currentCompetition);
   }
 
@@ -318,7 +325,7 @@ const MARKET_SECTIONS = [
   ['totals', 'Over / Under'],
   ['btts', 'Both Teams To Score'],
   ['team_totals', 'Team Totals'],
-  ['half_time', 'Half Time'],
+  ['half_time', 'Half Time (derived)'],
   ['winner', 'Winner'],
   ['set_handicap', 'Set / Game Handicap'],
   ['total_games', 'Total Games Over / Under'],
@@ -330,6 +337,7 @@ const MARKET_SECTIONS = [
   ['rounds', 'Rounds Over / Under'],
   ['distance', 'Goes the Distance'],
   ['puck_line', 'Puck Line'],
+  ['handicap', 'Handicap'],
   ['run_line', 'Run Line'],
   ['first_five', 'First 5 Innings (derived)'],
   ['periods', 'Periods (derived)'],
@@ -380,6 +388,8 @@ window.renderTopPicks = function renderTopPicks() {
         ? ['winner', 'run_line', 'totals', 'team_totals', 'first_five']
       : window.currentSport === 'golf'
         ? ['winner', 'top_finish', 'make_cut', 'head_to_head']
+      : window.currentSport === 'rugbyunion' || window.currentSport === 'rugbyleague'
+        ? ['winner', 'handicap', 'totals', 'team_totals', 'half_time']
         : ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time'];
     const sections = MARKET_SECTIONS.filter(([g]) => sectionOrder.includes(g))
       .sort((a, b) => sectionOrder.indexOf(a[0]) - sectionOrder.indexOf(b[0]))
@@ -407,6 +417,8 @@ window.renderTopPicks = function renderTopPicks() {
       : window.currentSport === 'golf'
         ? { make_cut: 'Unavailable — limited-field event, no cut assumed on the free plan. Never invented.',
             hole_props: 'Unavailable — no real hole/birdie prop data on the free plan. Never invented.' }
+      : window.currentSport === 'rugbyunion' || window.currentSport === 'rugbyleague'
+        ? { try_scorer: 'Unavailable — no real try-scorer / player-prop data on the free plan. Never invented.' }
       : window.currentSport === 'mma'
         ? { method_of_victory: 'Unavailable — this promotion\'s free feed carries no method-of-victory data. Never invented.' }
         : {
@@ -417,7 +429,8 @@ window.renderTopPicks = function renderTopPicks() {
       : window.currentSport === 'tennis' ? 'Aces · Double Faults'
       : window.currentSport === 'darts' ? '180s · 1st Leg Checkout Under 40.5'
       : window.currentSport === 'mma' ? 'Method Detail'
-      : window.currentSport === 'golf' ? 'Make Cut · Hole Props' : 'Corners · Goal Kicks';
+      : window.currentSport === 'golf' ? 'Make Cut · Hole Props'
+      : window.currentSport === 'rugbyunion' || window.currentSport === 'rugbyleague' ? 'Try Scorer · Player Props' : 'Corners · Goal Kicks';
     const unavailHtml = Object.values(unavail).map(t => `<p>${ppEsc(t)}</p>`).join('');
     card.innerHTML = `
       <button class="match-header pp-match-head" aria-expanded="${idx === 0}">

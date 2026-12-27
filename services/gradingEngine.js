@@ -34,8 +34,11 @@ const GRADEABLE_GROUPS = {
   mlb: ["winner", "run_line", "totals", "team_totals", "first_five"],
   // ESPN golf leaderboards settle winner/top-finish/make-cut/H2H.
   golf: ["winner", "top_finish", "make_cut", "head_to_head"],
+  // ESPN rugby half linescores settle half-time markets too.
+  rugbyunion: ["winner", "handicap", "totals", "team_totals", "half_time"],
+  rugbyleague: ["winner", "handicap", "totals", "team_totals", "half_time"],
 };
-const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4, nhl: 20, mlb: 40, golf: 12 };
+const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4, nhl: 20, mlb: 40, golf: 12, rugbyunion: 8, rugbyleague: 24 };
 const MIN_PROB = 55, MAX_PROB = 92;
 
 function pickKey(sport, competition, matchId, marketKey) {
@@ -96,6 +99,8 @@ function selectOfficialPicks(sport, competition, grouped, nowMs = Date.now()) {
    golf:       { position, tiedPosition, madeCut, totalStrokes,
                  totalsBySlug } (one entry per player; home_team is
                  the player, away_team the tournament)
+   rugby*:     { homeScore, awayScore, htHome?, htAway? }
+                 (union draws are real results)
    Returns "win" | "loss" | "void" | null (cannot grade yet). */
 const overUnder = (total, side, line) =>
   total === line ? "void" : (side === "over") === (total > line) ? "win" : "loss";
@@ -342,6 +347,43 @@ function gradeGolf(key, r) {
   return null;
 }
 
+function gradeRugby(key, r) {
+  const { homeScore: home, awayScore: away } = r;
+  if (home == null || away == null) return null;
+  const margin = home - away, total = home + away;
+  let m = key.match(/^r[ul]_winner_(home|draw|away)$/);
+  if (m) return (m[1] === "home" && margin > 0) ||
+    (m[1] === "draw" && margin === 0) ||
+    (m[1] === "away" && margin < 0) ? "win" : "loss";
+  m = key.match(/^r[ul]_handicap_(home|away)_([+-]?[\d.]+)$/);
+  if (m) { // home -6.5 covers on a 7+ margin; integer lines push
+    const covered = (m[1] === "home" ? margin : -margin) + Number(m[2]);
+    return covered === 0 ? "void" : covered > 0 ? "win" : "loss";
+  }
+  m = key.match(/^r[ul]_total_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(total, m[1], Number(m[2]));
+  m = key.match(/^r[ul]_team_total_(home|away)_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(m[1] === "home" ? home : away, m[2], Number(m[3]));
+  // Half time from real ESPN half linescores; missing = never guessed.
+  if (/^r[ul]_ht_/.test(key)) {
+    if (r.htHome == null || r.htAway == null) return null;
+    const hMargin = r.htHome - r.htAway, hTotal = r.htHome + r.htAway;
+    m = key.match(/^r[ul]_ht_winner_(home|away)$/);
+    if (m) return (m[1] === "home") === (hMargin > 0) && hMargin !== 0
+      ? "win" : "loss";
+    if (/^r[ul]_ht_draw$/.test(key)) return hMargin === 0 ? "win" : "loss";
+    m = key.match(/^r[ul]_ht_handicap_(home|away)_([+-]?[\d.]+)$/);
+    if (m) {
+      const covered = (m[1] === "home" ? hMargin : -hMargin) + Number(m[2]);
+      return covered === 0 ? "void" : covered > 0 ? "win" : "loss";
+    }
+    m = key.match(/^r[ul]_ht_total_(over|under)_([\d.]+)$/);
+    if (m) return overUnder(hTotal, m[1], Number(m[2]));
+    return null;
+  }
+  return null;
+}
+
 function gradePick(pick, result) {
   if (!pick || !result) return null;
   const key = pick.market_key || pick.marketKey;
@@ -355,6 +397,8 @@ function gradePick(pick, result) {
     case "nhl": return gradeNhl(key, result);
     case "mlb": return gradeMlb(key, result);
     case "golf": return gradeGolf(key, result);
+    case "rugbyunion":
+    case "rugbyleague": return gradeRugby(key, result);
     default: return null;
   }
 }

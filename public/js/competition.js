@@ -42,8 +42,13 @@ window.updateCompetitionOptions = function updateCompetitionOptions() {
   } else if (window.currentSport === "rugbyleague") {
     window.addOption("NRL", "NRL");
   } else if (window.currentSport === "rugbyunion") {
+    // Rugby union: ESPN freemium competitions only, cached.
     window.addOption("TOP14", "Top 14");
+    window.addOption("PREMIERSHIP", "Premiership");
+    window.addOption("URC", "United Rugby Championship");
+    window.addOption("CHAMPIONS", "Champions Cup");
     window.addOption("SIXNATIONS", "Six Nations");
+    window.addOption("SUPERRUGBY", "Super Rugby Pacific");
   } else if (window.currentSport === "mlb") {
     window.addOption("MLB", "MLB");
   } else if (window.currentSport === "tennis") {
