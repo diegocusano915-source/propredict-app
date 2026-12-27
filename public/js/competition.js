@@ -65,7 +65,9 @@ window.updateCompetitionOptions = function updateCompetitionOptions() {
     window.addOption("EUR", "DP World Tour");
     window.addOption("LPGA", "LPGA");
   } else if (window.currentSport === "tabletennis") {
-    window.addOption("ALL", "All Events");
+    // Table tennis: WTT senior singles only (real freemium data, cached).
+    window.addOption("MS", "Men's Singles (WTT)");
+    window.addOption("WS", "Women's Singles (WTT)");
   }
 
   // ✅ Force-select first option to avoid stale values (mobile-safe)
