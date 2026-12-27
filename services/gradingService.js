@@ -16,6 +16,7 @@ const COMPETITIONS = {
   nfl: ["NFL"],
   mma: ["UFC", "PFL"],
   nhl: ["NHL"],
+  mlb: ["MLB"],
 };
 const VOID_AFTER_MS = 14 * 86400000; // no real result in 14d = void, never guessed
 
@@ -67,6 +68,11 @@ async function cachedResults(sport, competition, cache) {
   }
   if (sport === "nhl") {
     const schedule = await get("nhl-schedule");
+    return (schedule?.results || []).map(r => ({ ...r,
+      scoreLabel: `${r.homeScore}-${r.awayScore}` }));
+  }
+  if (sport === "mlb") {
+    const schedule = await get("mlb-schedule");
     return (schedule?.results || []).map(r => ({ ...r,
       scoreLabel: `${r.homeScore}-${r.awayScore}` }));
   }
