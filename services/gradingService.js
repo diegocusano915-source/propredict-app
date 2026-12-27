@@ -18,6 +18,8 @@ const COMPETITIONS = {
   nhl: ["NHL"],
   mlb: ["MLB"],
   golf: ["PGA", "EUR", "LPGA"],
+  rugbyunion: ["TOP14", "SIXNATIONS", "PREMIERSHIP", "URC", "CHAMPIONS", "SUPERRUGBY"],
+  rugbyleague: ["NRL"],
 };
 const VOID_AFTER_MS = 14 * 86400000; // no real result in 14d = void, never guessed
 
@@ -81,6 +83,11 @@ async function cachedResults(sport, competition, cache) {
     const data = await get(`${competition.toLowerCase()}-golf-data`);
     const { eventResults } = require("../engines/golfEngine");
     return (data?.pastEvents || []).flatMap(ev => eventResults(ev));
+  }
+  if (sport === "rugbyunion" || sport === "rugbyleague") {
+    const schedule = await get(`${competition.toLowerCase()}-rugby-schedule`);
+    return (schedule?.results || []).map(r => ({ ...r,
+      scoreLabel: `${r.homeScore}-${r.awayScore}` }));
   }
   if (sport === "darts") {
     const data = await get("pdc-darts-data");

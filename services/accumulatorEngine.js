@@ -272,7 +272,11 @@ function isSafeTwoOddsMarket(key) {
   // Golf safe legs: strong top-20 / make-cut / head-to-head
   // favourite. Outright winner and top-5/10 excluded (volatile);
   // one leg per tournament still applies via matchId.
-  return /^gf_(top20_|make_cut_|h2h_)/.test(key);
+  if (/^gf_(top20_|make_cut_|h2h_)/.test(key)) return true;
+  // Rugby (union ru_ / league rl_) safe legs: strong winner /
+  // plus handicap / under a high total / under a high team
+  // total. Draw and half-time legs excluded (volatile).
+  return /^r[ul]_(winner_(home|away)|handicap_(home|away)_\+|total_under_|team_total_(home|away)_under_)/.test(key);
 }
 
 function generateTwoOdds(allMarkets, options = {}) {
