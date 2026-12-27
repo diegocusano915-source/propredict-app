@@ -253,7 +253,11 @@ function isSafeTwoOddsMarket(key) {
   if (/^tn_(winner_(home|away)|set_hcap_(home|away)_\+1\.5|total_games_under_)/.test(key)) return true;
   // Darts safe legs: strong winner / plus leg handicap / under a
   // high total-legs line. 180s/checkout legs never exist (no data).
-  return /^dt_(winner_(home|away)|leg_hcap_(home|away)_\+|total_legs_under_)/.test(key);
+  if (/^dt_(winner_(home|away)|leg_hcap_(home|away)_\+|total_legs_under_)/.test(key)) return true;
+  // NFL safe legs: strong winner / plus spread / under a high
+  // total / under a high team total / 1st-half under. Quarter
+  // legs excluded (volatile, low scoring).
+  return /^nf_(winner_(home|away)|spread_(home|away)_\+|total_under_|team_total_(home|away)_under_|h1_total_under_)/.test(key);
 }
 
 function generateTwoOdds(allMarkets, options = {}) {

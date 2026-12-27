@@ -219,8 +219,8 @@ test("UI: NBA+NCAA options, basketball sections, player props unavailable, no fa
   assert.match(comp, /addOption\("NCAAB", "NCAA"\)/);
   assert.ok(!comp.includes("WNBA"));
   const picks = fs.readFileSync(path.join(ROOT, "public/js/picks.js"), "utf8");
-  for (const s of ["Winner", "Spread Handicap", "1st Half (derived from pace)",
-                   "Quarters (derived from pace)", "Player Props",
+  for (const s of ["Winner", "Spread Handicap", "1st Half (derived)",
+                   "Quarters (derived)", "Player Props",
                    "sport: window.currentSport"])
     assert.ok(picks.includes(s), s);
   assert.ok(!/Your stake|Potential Return/.test(picks));

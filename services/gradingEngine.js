@@ -21,8 +21,10 @@ const GRADEABLE_GROUPS = {
   basketball: ["winner", "spread", "totals", "team_totals"],
   tennis: ["winner", "set_handicap", "total_games", "sets"],
   darts: ["winner"], // PDC feed has set score only: leg markets ungradeable
+  // ESPN NFL linescores settle 1H/quarters too.
+  nfl: ["winner", "spread", "totals", "team_totals", "first_half", "quarters"],
 };
-const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4 };
+const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12 };
 const MIN_PROB = 55, MAX_PROB = 92;
 
 function pickKey(sport, competition, matchId, marketKey) {
@@ -72,6 +74,8 @@ function selectOfficialPicks(sport, competition, grouped, nowMs = Date.now()) {
    basketball: { homeScore, awayScore }
    tennis:     { homeSets, awaySets, homeGames, awayGames }
    darts:      { homeSets, awaySets } (set score; winner only)
+   nfl:        { homeScore, awayScore, htHome?, htAway?,
+                 homeQuarters?, awayQuarters? }
    Returns "win" | "loss" | "void" | null (cannot grade yet). */
 const overUnder = (total, side, line) =>
   total === line ? "void" : (side === "over") === (total > line) ? "win" : "loss";
@@ -153,6 +157,56 @@ function gradeDarts(key, r) {
   return null; // leg markets need leg scores the free feed lacks
 }
 
+function gradeNfl(key, r) {
+  const { homeScore: home, awayScore: away } = r;
+  if (home == null || away == null) return null;
+  const margin = home - away, total = home + away;
+  if (key === "nf_winner_home") return margin > 0 ? "win" : "loss";
+  if (key === "nf_winner_away") return margin < 0 ? "win" : "loss";
+  let m = key.match(/^nf_spread_(home|away)_([+-]?[\d.]+)$/);
+  if (m) { // home -3.5 covers when margin > 3.5; home +3.5 when margin > -3.5
+    const covered = (m[1] === "home" ? margin : -margin) + Number(m[2]);
+    return covered === 0 ? "void" : covered > 0 ? "win" : "loss";
+  }
+  m = key.match(/^nf_total_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(total, m[1], Number(m[2]));
+  m = key.match(/^nf_team_total_(home|away)_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(m[1] === "home" ? home : away, m[2], Number(m[3]));
+  // 1st half from real linescores (Q1+Q2).
+  if (key.startsWith("nf_h1_")) {
+    if (r.htHome == null || r.htAway == null) return null;
+    const hMargin = r.htHome - r.htAway, hTotal = r.htHome + r.htAway;
+    if (key === "nf_h1_winner_home") return hMargin > 0 ? "win" : hMargin === 0 ? "void" : "loss";
+    if (key === "nf_h1_winner_away") return hMargin < 0 ? "win" : hMargin === 0 ? "void" : "loss";
+    m = key.match(/^nf_h1_spread_(home|away)_([+-]?[\d.]+)$/);
+    if (m) {
+      const covered = (m[1] === "home" ? hMargin : -hMargin) + Number(m[2]);
+      return covered === 0 ? "void" : covered > 0 ? "win" : "loss";
+    }
+    m = key.match(/^nf_h1_total_(over|under)_([\d.]+)$/);
+    if (m) return overUnder(hTotal, m[1], Number(m[2]));
+    return null;
+  }
+  // Quarters from real linescores.
+  m = key.match(/^nf_q([1-4])_(winner_(home|away)|(over|under)_([\d.]+))$/);
+  if (m) {
+    const q = Number(m[1]) - 1;
+    if (!r.homeQuarters || !r.awayQuarters) return null;
+    const qh = r.homeQuarters[q], qa = r.awayQuarters[q];
+    if (m[3]) return qh === qa ? "void"
+      : (m[3] === "home") === (qh > qa) ? "win" : "loss";
+    return overUnder(qh + qa, m[4], Number(m[5]));
+  }
+  // Quarter totals use nf_q{n}_total_over_{line} keys.
+  m = key.match(/^nf_q([1-4])_total_(over|under)_([\d.]+)$/);
+  if (m) {
+    const q = Number(m[1]) - 1;
+    if (!r.homeQuarters || !r.awayQuarters) return null;
+    return overUnder(r.homeQuarters[q] + r.awayQuarters[q], m[2], Number(m[3]));
+  }
+  return null;
+}
+
 function gradePick(pick, result) {
   if (!pick || !result) return null;
   const key = pick.market_key || pick.marketKey;
@@ -161,6 +215,7 @@ function gradePick(pick, result) {
     case "basketball": return gradeBasketball(key, result);
     case "tennis": return gradeTennis(key, result);
     case "darts": return gradeDarts(key, result);
+    case "nfl": return gradeNfl(key, result);
     default: return null;
   }
 }
