@@ -11,6 +11,8 @@
 // (aces unavailable, labelled, never invented).
 // Darts: Winner, Leg Handicap, Total Legs (180s + 1st-leg
 // checkout unavailable — no free data, labelled, never invented).
+// NFL: Winner, Spread, Game/Team Totals, 1st Half, Quarters
+// (player props unavailable, labelled, never invented).
 // Odds labelled bookmaker vs model-fair. No fake $ anywhere.
 // ==========================================================
 
@@ -74,6 +76,12 @@ window.normalizePicks = function normalizePicks(raw) {
         : String(pick.marketKey||'').startsWith('dt_leg_hcap') ? 'leg_handicap'
         : String(pick.marketKey||'').startsWith('dt_total_legs') ? 'total_legs'
         : String(pick.marketKey||'').startsWith('dt_winner') ? 'winner'
+        : String(pick.marketKey||'').startsWith('nf_q') ? 'quarters'
+        : String(pick.marketKey||'').startsWith('nf_h1') ? 'first_half'
+        : String(pick.marketKey||'').startsWith('nf_spread') ? 'spread'
+        : String(pick.marketKey||'').startsWith('nf_winner') ? 'winner'
+        : String(pick.marketKey||'').startsWith('nf_team_total') ? 'team_totals'
+        : String(pick.marketKey||'').startsWith('nf_total') ? 'totals'
         : String(pick.marketKey||'').startsWith('bb_q') ? 'quarters'
         : String(pick.marketKey||'').startsWith('bb_h1') ? 'first_half'
         : String(pick.marketKey||'').startsWith('bb_spread') ? 'spread'
@@ -182,7 +190,7 @@ function populateDashboardWithRealData() {
     set('featuredOdds', featured.odds
       ? `${oddsLabel(featured)} odds: ${featured.odds.toFixed(2)}` : 'Odds: —');
     set('featuredTime', `📅 ${ko.date} · ${ko.times}`);
-    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League', NBA: '🏀 NBA', NCAAB: '🏀 NCAA', ATP: '🎾 ATP Tennis', WTA: '🎾 WTA Tennis', PDC: '🎯 PDC Darts' };
+    const compNames = { PL: '🏟 Premier League', PD: '🏟 La Liga', SA: '🏟 Serie A', BL1: '🏟 Bundesliga', FL1: '🏟 Ligue 1', UCL: '🏟 Champions League', NBA: '🏀 NBA', NCAAB: '🏀 NCAA', ATP: '🎾 ATP Tennis', WTA: '🎾 WTA Tennis', PDC: '🎯 PDC Darts', NFL: '🏈 NFL' };
     set('featuredVenue', compNames[window.currentCompetition] || '🏟 ' + window.currentCompetition);
   }
 
@@ -307,8 +315,8 @@ const MARKET_SECTIONS = [
   ['leg_handicap', 'Leg Handicap'],
   ['total_legs', 'Total Legs Over / Under'],
   ['spread', 'Spread Handicap'],
-  ['first_half', '1st Half (derived from pace)'],
-  ['quarters', 'Quarters (derived from pace)'],
+  ['first_half', '1st Half (derived)'],
+  ['quarters', 'Quarters (derived)'],
 ];
 
 window.renderTopPicks = function renderTopPicks() {
@@ -336,7 +344,7 @@ window.renderTopPicks = function renderTopPicks() {
     const ko = window.ppFormatKickoff(head.matchDate);
     const card = document.createElement('div');
     card.className = 'match-card pp-match-card';
-    const sectionOrder = window.currentSport === 'basketball'
+    const sectionOrder = window.currentSport === 'basketball' || window.currentSport === 'nfl'
       ? ['winner', 'spread', 'totals', 'team_totals', 'first_half', 'quarters']
       : window.currentSport === 'tennis'
         ? ['winner', 'set_handicap', 'total_games', 'sets', 'first_set']
@@ -359,7 +367,7 @@ window.renderTopPicks = function renderTopPicks() {
         </div>`;
       }).join('') + `</div>`;
     }).join('');
-    const unavail = window.ppUnavailableMarkets || (window.currentSport === 'basketball'
+    const unavail = window.ppUnavailableMarkets || (window.currentSport === 'basketball' || window.currentSport === 'nfl'
       ? { player_props: 'Unavailable — no real player-prop data on the free plan. Never invented.' }
       : window.currentSport === 'tennis'
         ? { aces: 'Unavailable — no real ace/double-fault data on the free plan. Never invented.' }
@@ -370,7 +378,7 @@ window.renderTopPicks = function renderTopPicks() {
           corners: 'Unavailable — no real corner data on the free plan. Never invented.',
           goal_kicks: 'Unavailable — no real goal-kick data on the free plan. Never invented.',
         });
-    const unavailTitle = window.currentSport === 'basketball' ? 'Player Props'
+    const unavailTitle = window.currentSport === 'basketball' || window.currentSport === 'nfl' ? 'Player Props'
       : window.currentSport === 'tennis' ? 'Aces · Double Faults'
       : window.currentSport === 'darts' ? '180s · 1st Leg Checkout Under 40.5' : 'Corners · Goal Kicks';
     const unavailHtml = Object.values(unavail).map(t => `<p>${ppEsc(t)}</p>`).join('');

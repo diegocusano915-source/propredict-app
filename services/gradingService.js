@@ -13,6 +13,7 @@ const COMPETITIONS = {
   basketball: ["NBA", "NCAA"],
   tennis: ["ATP", "WTA"],
   darts: ["PDC"],
+  nfl: ["NFL"],
 };
 const VOID_AFTER_MS = 14 * 86400000; // no real result in 14d = void, never guessed
 
@@ -49,6 +50,11 @@ async function cachedResults(sport, competition, cache) {
     const data = await get(`${competition.toLowerCase()}-tennis-data`);
     return (data?.results || []).map(r => ({ ...r,
       scoreLabel: `${r.homeSets}-${r.awaySets} sets` }));
+  }
+  if (sport === "nfl") {
+    const schedule = await get("nfl-schedule");
+    return (schedule?.results || []).map(r => ({ ...r,
+      scoreLabel: `${r.homeScore}-${r.awayScore}` }));
   }
   if (sport === "darts") {
     const data = await get("pdc-darts-data");
