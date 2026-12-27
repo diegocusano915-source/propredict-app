@@ -59,7 +59,7 @@ window.normalizePicks = function normalizePicks(raw) {
   const groups = ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time',
     'winner', 'spread', 'first_half', 'quarters',
     'set_handicap', 'total_games', 'sets', 'first_set', 'leg_handicap', 'total_legs',
-    'method', 'rounds', 'distance'];
+    'method', 'rounds', 'distance', 'puck_line', 'periods'];
   const out = [];
   const push = (pick, group) => {
     const probPct = parseFloat(pick.adjustedProbability != null
@@ -325,6 +325,8 @@ const MARKET_SECTIONS = [
   ['method', 'Method of Victory'],
   ['rounds', 'Rounds Over / Under'],
   ['distance', 'Goes the Distance'],
+  ['puck_line', 'Puck Line'],
+  ['periods', 'Periods (derived)'],
   ['spread', 'Spread Handicap'],
   ['first_half', '1st Half (derived)'],
   ['quarters', 'Quarters (derived)'],
@@ -363,6 +365,8 @@ window.renderTopPicks = function renderTopPicks() {
         ? ['winner', 'leg_handicap', 'total_legs']
       : window.currentSport === 'mma'
         ? ['winner', 'method', 'rounds', 'distance']
+      : window.currentSport === 'nhl'
+        ? ['winner', 'puck_line', 'totals', 'team_totals', 'periods']
         : ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time'];
     const sections = MARKET_SECTIONS.filter(([g]) => sectionOrder.includes(g))
       .sort((a, b) => sectionOrder.indexOf(a[0]) - sectionOrder.indexOf(b[0]))
@@ -380,7 +384,7 @@ window.renderTopPicks = function renderTopPicks() {
         </div>`;
       }).join('') + `</div>`;
     }).join('');
-    const unavail = window.ppUnavailableMarkets || (window.currentSport === 'basketball' || window.currentSport === 'nfl'
+    const unavail = window.ppUnavailableMarkets || (window.currentSport === 'basketball' || window.currentSport === 'nfl' || window.currentSport === 'nhl'
       ? { player_props: 'Unavailable — no real player-prop data on the free plan. Never invented.' }
       : window.currentSport === 'tennis'
         ? { aces: 'Unavailable — no real ace/double-fault data on the free plan. Never invented.' }
@@ -393,7 +397,7 @@ window.renderTopPicks = function renderTopPicks() {
           corners: 'Unavailable — no real corner data on the free plan. Never invented.',
           goal_kicks: 'Unavailable — no real goal-kick data on the free plan. Never invented.',
         });
-    const unavailTitle = window.currentSport === 'basketball' || window.currentSport === 'nfl' ? 'Player Props'
+    const unavailTitle = window.currentSport === 'basketball' || window.currentSport === 'nfl' || window.currentSport === 'nhl' ? 'Player Props'
       : window.currentSport === 'tennis' ? 'Aces · Double Faults'
       : window.currentSport === 'darts' ? '180s · 1st Leg Checkout Under 40.5'
       : window.currentSport === 'mma' ? 'Method Detail' : 'Corners · Goal Kicks';

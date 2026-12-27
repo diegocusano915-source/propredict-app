@@ -28,8 +28,10 @@ const GRADEABLE_GROUPS = {
   // detail is missing for PFL (and some UFC finishes), so method
   // markets are display-only, never official.
   mma: ["winner", "rounds", "distance"],
+  // ESPN NHL period linescores settle regulation + periods too.
+  nhl: ["winner", "puck_line", "totals", "team_totals", "periods"],
 };
-const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4 };
+const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4, nhl: 20 };
 const MIN_PROB = 55, MAX_PROB = 92;
 
 function pickKey(sport, competition, matchId, marketKey) {
@@ -83,6 +85,8 @@ function selectOfficialPicks(sport, competition, grouped, nowMs = Date.now()) {
                  homeQuarters?, awayQuarters? }
    mma:        { winnerSide, method?, finishRound?, finishClock?,
                  scheduledRounds, distance? }
+   nhl:        { homeScore, awayScore, regHome?, regAway?,
+                 homePeriods?, awayPeriods? } (final incl. OT/SO)
    Returns "win" | "loss" | "void" | null (cannot grade yet). */
 const overUnder = (total, side, line) =>
   total === line ? "void" : (side === "over") === (total > line) ? "win" : "loss";
@@ -239,6 +243,43 @@ function gradeMma(key, r) {
   return null;
 }
 
+function gradeNhl(key, r) {
+  const { homeScore: home, awayScore: away } = r;
+  if (home == null || away == null) return null;
+  const margin = home - away, total = home + away;
+  if (key === "nh_winner_home") return margin > 0 ? "win" : "loss";
+  if (key === "nh_winner_away") return margin < 0 ? "win" : "loss";
+  // Regulation 3-way from period linescores (periods 1-3).
+  if (key.startsWith("nh_reg_")) {
+    if (r.regHome == null || r.regAway == null) return null;
+    if (key === "nh_reg_home") return r.regHome > r.regAway ? "win" : "loss";
+    if (key === "nh_reg_away") return r.regAway > r.regHome ? "win" : "loss";
+    if (key === "nh_reg_draw") return r.regHome === r.regAway ? "win" : "loss";
+    return null;
+  }
+  let m = key.match(/^nh_puck_(home|away)_([+-]?[\d.]+)$/);
+  if (m) { // home -1.5 covers on a 2+ final margin; +1.5 fails on a 2+ loss
+    const covered = (m[1] === "home" ? margin : -margin) + Number(m[2]);
+    return covered === 0 ? "void" : covered > 0 ? "win" : "loss";
+  }
+  m = key.match(/^nh_total_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(total, m[1], Number(m[2]));
+  m = key.match(/^nh_team_total_(home|away)_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(m[1] === "home" ? home : away, m[2], Number(m[3]));
+  // Periods from real linescores; period draw voids winner legs.
+  m = key.match(/^nh_p([1-3])_(winner_(home|away)|draw|total_(over|under)_([\d.]+))$/);
+  if (m) {
+    const p = Number(m[1]) - 1;
+    if (!r.homePeriods || !r.awayPeriods) return null;
+    const ph = r.homePeriods[p], pa = r.awayPeriods[p];
+    if (m[3]) return ph === pa ? "void"
+      : (m[3] === "home") === (ph > pa) ? "win" : "loss";
+    if (m[2] === "draw") return ph === pa ? "win" : "loss";
+    return overUnder(ph + pa, m[4], Number(m[5]));
+  }
+  return null;
+}
+
 function gradePick(pick, result) {
   if (!pick || !result) return null;
   const key = pick.market_key || pick.marketKey;
@@ -249,6 +290,7 @@ function gradePick(pick, result) {
     case "darts": return gradeDarts(key, result);
     case "nfl": return gradeNfl(key, result);
     case "mma": return gradeMma(key, result);
+    case "nhl": return gradeNhl(key, result);
     default: return null;
   }
 }

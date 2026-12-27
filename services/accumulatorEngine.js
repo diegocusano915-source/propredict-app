@@ -260,7 +260,11 @@ function isSafeTwoOddsMarket(key) {
   if (/^nf_(winner_(home|away)|spread_(home|away)_\+|total_under_|team_total_(home|away)_under_|h1_total_under_)/.test(key)) return true;
   // MMA safe legs: strong winner / goes the distance / over a
   // rounds line. Method and under-rounds legs excluded (volatile).
-  return /^mm_(winner_(home|away)|distance_yes|rounds_over_)/.test(key);
+  if (/^mm_(winner_(home|away)|distance_yes|rounds_over_)/.test(key)) return true;
+  // NHL safe legs: strong winner (incl. OT) / +1.5 puck line /
+  // under a high total / under a high team total. Regulation
+  // 3-way and period legs excluded (draw/volatile).
+  return /^nh_(winner_(home|away)|puck_(home|away)_\+1\.5|total_under_|team_total_(home|away)_under_)/.test(key);
 }
 
 function generateTwoOdds(allMarkets, options = {}) {
