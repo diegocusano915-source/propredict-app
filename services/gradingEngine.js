@@ -37,8 +37,10 @@ const GRADEABLE_GROUPS = {
   // ESPN rugby half linescores settle half-time markets too.
   rugbyunion: ["winner", "handicap", "totals", "team_totals", "half_time"],
   rugbyleague: ["winner", "handicap", "totals", "team_totals", "half_time"],
+  // WTT official game scores settle sets + total points too.
+  tabletennis: ["winner", "set_handicap", "total_sets", "total_points"],
 };
-const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4, nhl: 20, mlb: 40, golf: 12, rugbyunion: 8, rugbyleague: 24 };
+const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4, nhl: 20, mlb: 40, golf: 12, rugbyunion: 8, rugbyleague: 24, tabletennis: 8 };
 const MIN_PROB = 55, MAX_PROB = 92;
 
 function pickKey(sport, competition, matchId, marketKey) {
@@ -101,6 +103,8 @@ function selectOfficialPicks(sport, competition, grouped, nowMs = Date.now()) {
                  the player, away_team the tournament)
    rugby*:     { homeScore, awayScore, htHome?, htAway? }
                  (union draws are real results)
+   tabletennis:{ homeSets, awaySets, homePoints, awayPoints,
+                 void? } (walkover/retirement voids, never guessed)
    Returns "win" | "loss" | "void" | null (cannot grade yet). */
 const overUnder = (total, side, line) =>
   total === line ? "void" : (side === "over") === (total > line) ? "win" : "loss";
@@ -384,6 +388,27 @@ function gradeRugby(key, r) {
   return null;
 }
 
+function gradeTableTennis(key, r) {
+  if (r.void) return "void"; // walkover / retirement / incomplete scores
+  if (r.homeSets == null || r.awaySets == null) return null;
+  if (key === "tt_winner_home") return r.homeSets > r.awaySets ? "win" : "loss";
+  if (key === "tt_winner_away") return r.awaySets > r.homeSets ? "win" : "loss";
+  let m = key.match(/^tt_set_hcap_(home|away)_([+-][\d.]+)$/);
+  if (m) {
+    const diff = (m[1] === "home" ? r.homeSets - r.awaySets : r.awaySets - r.homeSets)
+      + Number(m[2]);
+    return diff === 0 ? "void" : diff > 0 ? "win" : "loss";
+  }
+  m = key.match(/^tt_total_sets_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(r.homeSets + r.awaySets, m[1], Number(m[2]));
+  m = key.match(/^tt_total_points_(over|under)_([\d.]+)$/);
+  if (m) {
+    if (r.homePoints == null || r.awayPoints == null) return null;
+    return overUnder(r.homePoints + r.awayPoints, m[1], Number(m[2]));
+  }
+  return null;
+}
+
 function gradePick(pick, result) {
   if (!pick || !result) return null;
   const key = pick.market_key || pick.marketKey;
@@ -399,6 +424,7 @@ function gradePick(pick, result) {
     case "golf": return gradeGolf(key, result);
     case "rugbyunion":
     case "rugbyleague": return gradeRugby(key, result);
+    case "tabletennis": return gradeTableTennis(key, result);
     default: return null;
   }
 }

@@ -20,6 +20,7 @@ const COMPETITIONS = {
   golf: ["PGA", "EUR", "LPGA"],
   rugbyunion: ["TOP14", "SIXNATIONS", "PREMIERSHIP", "URC", "CHAMPIONS", "SUPERRUGBY"],
   rugbyleague: ["NRL"],
+  tabletennis: ["MS", "WS"],
 };
 const VOID_AFTER_MS = 14 * 86400000; // no real result in 14d = void, never guessed
 
@@ -88,6 +89,14 @@ async function cachedResults(sport, competition, cache) {
     const schedule = await get(`${competition.toLowerCase()}-rugby-schedule`);
     return (schedule?.results || []).map(r => ({ ...r,
       scoreLabel: `${r.homeScore}-${r.awayScore}` }));
+  }
+  if (sport === "tabletennis") {
+    const data = await get("wtt-tabletennis-data");
+    return (data?.results || [])
+      .filter(r => r.competition === competition)
+      .map(r => ({ ...r,
+        scoreLabel: r.void ? "walkover / retirement — void"
+          : `${r.homeSets}-${r.awaySets} sets · ${r.homePoints + r.awayPoints} pts` }));
   }
   if (sport === "darts") {
     const data = await get("pdc-darts-data");

@@ -273,6 +273,10 @@ function isSafeTwoOddsMarket(key) {
   // favourite. Outright winner and top-5/10 excluded (volatile);
   // one leg per tournament still applies via matchId.
   if (/^gf_(top20_|make_cut_|h2h_)/.test(key)) return true;
+  // Table tennis safe legs: strong winner / plus set handicap /
+  // under a high total-sets or total-points line. Minus handicaps
+  // and overs excluded (volatile).
+  if (/^tt_(winner_(home|away)|set_hcap_(home|away)_\+|total_sets_under_|total_points_under_)/.test(key)) return true;
   // Rugby (union ru_ / league rl_) safe legs: strong winner /
   // plus handicap / under a high total / under a high team
   // total. Draw and half-time legs excluded (volatile).
