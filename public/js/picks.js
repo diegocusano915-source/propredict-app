@@ -59,7 +59,7 @@ window.normalizePicks = function normalizePicks(raw) {
   const groups = ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time',
     'winner', 'spread', 'first_half', 'quarters',
     'set_handicap', 'total_games', 'sets', 'first_set', 'leg_handicap', 'total_legs',
-    'method', 'rounds', 'distance', 'puck_line', 'periods'];
+    'method', 'rounds', 'distance', 'puck_line', 'periods', 'run_line', 'first_five'];
   const out = [];
   const push = (pick, group) => {
     const probPct = parseFloat(pick.adjustedProbability != null
@@ -112,6 +112,7 @@ window.normalizePicks = function normalizePicks(raw) {
       value: pick.value != null ? pick.value : null,
       sampleSize: pick.sampleSize != null ? pick.sampleSize : null,
       expectedHomeGoals: pick.expectedHomeGoals,
+      expectedHomeRuns: pick.expectedHomeRuns, expectedAwayRuns: pick.expectedAwayRuns,
       expectedAwayGoals: pick.expectedAwayGoals,
       expectedHomePoints: pick.expectedHomePoints,
       expectedGames: pick.expectedGames, expectedLegs: pick.expectedLegs, tournament: pick.tournament, stage: pick.stage,
@@ -326,6 +327,8 @@ const MARKET_SECTIONS = [
   ['rounds', 'Rounds Over / Under'],
   ['distance', 'Goes the Distance'],
   ['puck_line', 'Puck Line'],
+  ['run_line', 'Run Line'],
+  ['first_five', 'First 5 Innings (derived)'],
   ['periods', 'Periods (derived)'],
   ['spread', 'Spread Handicap'],
   ['first_half', '1st Half (derived)'],
@@ -367,6 +370,8 @@ window.renderTopPicks = function renderTopPicks() {
         ? ['winner', 'method', 'rounds', 'distance']
       : window.currentSport === 'nhl'
         ? ['winner', 'puck_line', 'totals', 'team_totals', 'periods']
+      : window.currentSport === 'mlb'
+        ? ['winner', 'run_line', 'totals', 'team_totals', 'first_five']
         : ['h2h', 'double_chance', 'totals', 'btts', 'team_totals', 'half_time'];
     const sections = MARKET_SECTIONS.filter(([g]) => sectionOrder.includes(g))
       .sort((a, b) => sectionOrder.indexOf(a[0]) - sectionOrder.indexOf(b[0]))
@@ -384,7 +389,7 @@ window.renderTopPicks = function renderTopPicks() {
         </div>`;
       }).join('') + `</div>`;
     }).join('');
-    const unavail = window.ppUnavailableMarkets || (window.currentSport === 'basketball' || window.currentSport === 'nfl' || window.currentSport === 'nhl'
+    const unavail = window.ppUnavailableMarkets || (window.currentSport === 'basketball' || window.currentSport === 'nfl' || window.currentSport === 'nhl' || window.currentSport === 'mlb'
       ? { player_props: 'Unavailable — no real player-prop data on the free plan. Never invented.' }
       : window.currentSport === 'tennis'
         ? { aces: 'Unavailable — no real ace/double-fault data on the free plan. Never invented.' }
@@ -397,7 +402,7 @@ window.renderTopPicks = function renderTopPicks() {
           corners: 'Unavailable — no real corner data on the free plan. Never invented.',
           goal_kicks: 'Unavailable — no real goal-kick data on the free plan. Never invented.',
         });
-    const unavailTitle = window.currentSport === 'basketball' || window.currentSport === 'nfl' || window.currentSport === 'nhl' ? 'Player Props'
+    const unavailTitle = window.currentSport === 'basketball' || window.currentSport === 'nfl' || window.currentSport === 'nhl' || window.currentSport === 'mlb' ? 'Player Props'
       : window.currentSport === 'tennis' ? 'Aces · Double Faults'
       : window.currentSport === 'darts' ? '180s · 1st Leg Checkout Under 40.5'
       : window.currentSport === 'mma' ? 'Method Detail' : 'Corners · Goal Kicks';
@@ -417,6 +422,7 @@ window.renderTopPicks = function renderTopPicks() {
           ${head.expectedHomeGoals != null ? `· xG ${head.expectedHomeGoals} – ${head.expectedAwayGoals}` : ''}
           ${head.expectedHomePoints != null ? `· Expected points ${head.expectedHomePoints} – ${head.expectedAwayPoints}` : ''}
           ${head.expectedGames != null ? `· Expected games ${head.expectedGames}` : ''}
+          ${head.expectedHomeRuns != null ? `· Expected runs ${head.expectedHomeRuns} – ${head.expectedAwayRuns}` : ''}
           ${head.expectedLegs != null ? `· Expected legs ${head.expectedLegs}` : ''}
           ${head.scheduledRounds != null ? `· ${head.scheduledRounds} rounds` : ''}
           ${head.stage ? `· ${ppEsc(head.stage)}` : ''}

@@ -264,7 +264,11 @@ function isSafeTwoOddsMarket(key) {
   // NHL safe legs: strong winner (incl. OT) / +1.5 puck line /
   // under a high total / under a high team total. Regulation
   // 3-way and period legs excluded (draw/volatile).
-  return /^nh_(winner_(home|away)|puck_(home|away)_\+1\.5|total_under_|team_total_(home|away)_under_)/.test(key);
+  if (/^nh_(winner_(home|away)|puck_(home|away)_\+1\.5|total_under_|team_total_(home|away)_under_)/.test(key)) return true;
+  // MLB safe legs: strong winner / +1.5 run line / under a high
+  // total / under a high team total. First-5 legs excluded
+  // (starter-dependent, volatile).
+  return /^ml_(winner_(home|away)|run_(home|away)_\+1\.5|total_under_|team_total_(home|away)_under_)/.test(key);
 }
 
 function generateTwoOdds(allMarkets, options = {}) {

@@ -30,8 +30,10 @@ const GRADEABLE_GROUPS = {
   mma: ["winner", "rounds", "distance"],
   // ESPN NHL period linescores settle regulation + periods too.
   nhl: ["winner", "puck_line", "totals", "team_totals", "periods"],
+  // ESPN MLB inning linescores settle first-5 too.
+  mlb: ["winner", "run_line", "totals", "team_totals", "first_five"],
 };
-const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4, nhl: 20 };
+const MIN_SAMPLE = { football: 6, basketball: 10, tennis: 4, darts: 4, nfl: 12, mma: 4, nhl: 20, mlb: 40 };
 const MIN_PROB = 55, MAX_PROB = 92;
 
 function pickKey(sport, competition, matchId, marketKey) {
@@ -87,6 +89,8 @@ function selectOfficialPicks(sport, competition, grouped, nowMs = Date.now()) {
                  scheduledRounds, distance? }
    nhl:        { homeScore, awayScore, regHome?, regAway?,
                  homePeriods?, awayPeriods? } (final incl. OT/SO)
+   mlb:        { homeScore, awayScore, f5Home?, f5Away? }
+                 (final incl. extra innings)
    Returns "win" | "loss" | "void" | null (cannot grade yet). */
 const overUnder = (total, side, line) =>
   total === line ? "void" : (side === "over") === (total > line) ? "win" : "loss";
@@ -280,6 +284,34 @@ function gradeNhl(key, r) {
   return null;
 }
 
+function gradeMlb(key, r) {
+  const { homeScore: home, awayScore: away } = r;
+  if (home == null || away == null) return null;
+  const margin = home - away, total = home + away;
+  if (key === "ml_winner_home") return margin > 0 ? "win" : "loss";
+  if (key === "ml_winner_away") return margin < 0 ? "win" : "loss";
+  let m = key.match(/^ml_run_(home|away)_([+-]?[\d.]+)$/);
+  if (m) { // home -1.5 covers on a 2+ final margin; +1.5 fails on a 2+ loss
+    const covered = (m[1] === "home" ? margin : -margin) + Number(m[2]);
+    return covered === 0 ? "void" : covered > 0 ? "win" : "loss";
+  }
+  m = key.match(/^ml_total_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(total, m[1], Number(m[2]));
+  m = key.match(/^ml_team_total_(home|away)_(over|under)_([\d.]+)$/);
+  if (m) return overUnder(m[1] === "home" ? home : away, m[2], Number(m[3]));
+  // First 5 innings from real linescores; F5 tie voids winner legs.
+  if (key.startsWith("ml_f5_")) {
+    if (r.f5Home == null || r.f5Away == null) return null;
+    if (key === "ml_f5_winner_home") return r.f5Home > r.f5Away ? "win" : r.f5Home === r.f5Away ? "void" : "loss";
+    if (key === "ml_f5_winner_away") return r.f5Away > r.f5Home ? "win" : r.f5Home === r.f5Away ? "void" : "loss";
+    if (key === "ml_f5_draw") return r.f5Home === r.f5Away ? "win" : "loss";
+    m = key.match(/^ml_f5_total_(over|under)_([\d.]+)$/);
+    if (m) return overUnder(r.f5Home + r.f5Away, m[1], Number(m[2]));
+    return null;
+  }
+  return null;
+}
+
 function gradePick(pick, result) {
   if (!pick || !result) return null;
   const key = pick.market_key || pick.marketKey;
@@ -291,6 +323,7 @@ function gradePick(pick, result) {
     case "nfl": return gradeNfl(key, result);
     case "mma": return gradeMma(key, result);
     case "nhl": return gradeNhl(key, result);
+    case "mlb": return gradeMlb(key, result);
     default: return null;
   }
 }
