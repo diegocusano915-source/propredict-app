@@ -37,3 +37,17 @@ test("cache-busting: no-store HTML, versioned assets, SW cleanup", () => {
   assert.ok(js.includes("caches.delete") || js.includes("caches.keys"));
   assert.ok(!js.includes("localStorage."), "countdown must not reset per visitor");
 });
+
+test("premium layer: versioned assets, true count-up stats, reduced motion", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
+  assert.ok(html.includes("premium.css?v=premium-20270101"), "versioned premium css");
+  assert.ok(html.includes("/js/premium.js?v=premium-20270101"), "versioned premium js");
+  for (const v of ['data-count="11"', 'data-count="3"', 'data-count="0"', 'data-count="1"'])
+    assert.ok(html.includes(v), `missing stat ${v}`);
+  assert.ok(html.includes("SAMPLE — ILLUSTRATIVE"), "sample preview labelled illustrative");
+  const css = fs.readFileSync(path.join(__dirname, "..", "public", "premium.css"), "utf8");
+  assert.ok(css.includes("prefers-reduced-motion"), "reduced-motion support");
+  assert.ok(css.includes("@media(max-width:760px)"), "mobile stats layout");
+  const js = fs.readFileSync(path.join(__dirname, "..", "public", "js", "premium.js"), "utf8");
+  assert.ok(js.includes("IntersectionObserver") && js.includes("data-count"));
+});
