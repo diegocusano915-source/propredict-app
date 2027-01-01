@@ -1,0 +1,68 @@
+/* ProPredict premium layer (2027-01-01) — original code, React Bits-inspired
+   style only (animated text/backgrounds/cards). No library source copied.
+   Sits on top of the approved Emerald home; data/engines untouched. */
+body.sportsbook-layout{background:#04120d}
+#guestLanding{position:relative;overflow:hidden}
+#guestLanding::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(640px 420px at 18% 0%,rgba(16,185,129,.30),transparent 62%),
+             radial-gradient(720px 500px at 92% 14%,rgba(245,158,11,.16),transparent 62%),
+             radial-gradient(560px 420px at 50% 68%,rgba(0,184,255,.12),transparent 65%),
+             linear-gradient(180deg,#04120d,#02100a)}
+#guestLanding::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);
+  background-size:44px 44px;
+  -webkit-mask-image:radial-gradient(circle at 50% 16%,#000,transparent 72%);
+          mask-image:radial-gradient(circle at 50% 16%,#000,transparent 72%);
+  animation:ppGridDrift 16s linear infinite}
+@keyframes ppGridDrift{to{background-position:44px 44px,44px 44px}}
+#guestLanding .emerald-wrap{position:relative;z-index:1}
+
+/* Hero: blur-rise words + animated shine on the gradient span */
+.emerald-hero h2 .pp-word{display:inline-block;opacity:0;transform:translateY(24px);filter:blur(8px);
+  animation:ppRise .8s ease forwards}
+.emerald-hero h2 .pp-word:nth-child(2){animation-delay:.14s}
+.emerald-hero h2 .pp-word:nth-child(3){animation-delay:.28s}
+@keyframes ppRise{to{opacity:1;transform:none;filter:none}}
+.emerald-hero h2 span{background:linear-gradient(90deg,#00e5a0,#00b8ff,#ffd166,#00e5a0);
+  background-size:220% auto;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:ppShine 5s linear infinite}
+@keyframes ppShine{to{background-position:220% center}}
+.emerald-pill{box-shadow:0 0 22px rgba(0,229,160,.22);background:rgba(0,229,160,.06)}
+
+/* Buttons: glow + lift */
+.emerald-btn{transition:transform .25s ease,box-shadow .25s ease}
+.emerald-btn:not(.ghost){box-shadow:0 0 30px rgba(0,229,160,.45)}
+.emerald-btn:not(.ghost):hover{transform:translateY(-3px) scale(1.02);box-shadow:0 0 50px rgba(0,229,160,.75)}
+.emerald-btn.ghost{background:rgba(255,255,255,.06);backdrop-filter:blur(8px)}
+.emerald-btn.ghost:hover{transform:translateY(-3px);border-color:rgba(0,229,160,.55)}
+.header .btn-primary{box-shadow:0 0 20px rgba(0,229,160,.35);transition:transform .25s ease,box-shadow .25s ease}
+.header .btn-primary:hover{transform:translateY(-2px);box-shadow:0 0 34px rgba(0,229,160,.6)}
+
+/* Cards/tiles: glass, rotating sheen, hover glow */
+.emerald-card,.emerald-tile,.emerald-count{position:relative;overflow:hidden;
+  background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.03));
+  backdrop-filter:blur(12px)}
+.emerald-card::before,.emerald-tile::before{content:"";position:absolute;inset:-45%;pointer-events:none;
+  background:conic-gradient(from 0deg,transparent,rgba(0,229,160,.13),transparent 30%);
+  animation:ppSheen 8s linear infinite}
+@keyframes ppSheen{to{transform:rotate(360deg)}}
+.emerald-card>*,.emerald-tile>*{position:relative}
+.emerald-tile{transition:transform .3s ease,border-color .3s ease,box-shadow .3s ease}
+.emerald-tile:hover{transform:translateY(-6px);border-color:rgba(0,229,160,.55);
+  box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 34px rgba(16,185,129,.22)}
+.emerald-card{box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 40px rgba(16,185,129,.14)}
+
+/* Count-up stats strip (true numbers only) */
+.pp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:6px 0 26px}
+.pp-stat{background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.03));
+  border:1px solid rgba(255,255,255,.13);border-radius:22px;padding:20px;backdrop-filter:blur(12px)}
+.pp-stat b{font-size:34px;display:block;color:#ecfdf5;font-variant-numeric:tabular-nums}
+.pp-stat span{color:#94a3b8;font-size:13.5px;line-height:1.45;display:block;margin-top:4px}
+@media(max-width:760px){.pp-stats{grid-template-columns:repeat(2,1fr)}}
+
+@media(prefers-reduced-motion:reduce){
+  #guestLanding::after,.emerald-hero h2 .pp-word,.emerald-hero h2 span,
+  .emerald-card::before,.emerald-tile::before{animation:none}
+  .emerald-hero h2 .pp-word{opacity:1;transform:none;filter:none}
+}
