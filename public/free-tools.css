@@ -65,3 +65,9 @@ body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-se
 .ft-calc{display:grid;gap:14px}.ft-calc label{color:#94a3b8;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 .ft-calc input{display:block;width:100%;margin-top:8px;padding:14px 16px;border-radius:16px;border:1px solid rgba(255,255,255,.2);background:#06231a;color:var(--ink);font-size:16px;font-weight:700}
 .ft-calc-out{font-size:17px;line-height:1.7;color:#d1fae5}.ft-calc-out b{color:#6ee7b7}
+
+.ft-slip-leg{display:flex;gap:12px;align-items:flex-start;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px 16px;cursor:pointer}
+.ft-slip-leg input{width:22px;height:22px;accent-color:#10b981;flex:none;margin-top:2px}
+.ft-slip-leg small{display:block;color:#94a3b8;margin-top:3px}
+.ft-slip-warn{color:#fde68a;font-weight:800}
+button.ft-btn:disabled{opacity:.45;cursor:not-allowed}
