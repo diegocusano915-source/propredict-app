@@ -59,6 +59,7 @@ const { getFootballTopPicks, preloadFootballPicks, SUPPORTED_COMPETITIONS } = re
 const { footballData } = require("./services/footballDataClient");
 const { computeForm, injuriesUnavailable, computeH2H, normalizeScores, normalizeStandings, normalizeScorers, FREE_TOOL_COMPETITIONS } = require("./services/freeTools");
 const { persistentCache } = require("./services/persistentCache");
+const { unavailable: otherUnavailable, summarizeNba, summarizeTennis, summarizeUfc, F1_UNAVAILABLE } = require("./services/otherSportsTools");
 const { getBasketballTopPicks } = require("./engines/basketballEngine");
 const { getNFLTopPicks } = require("./engines/nflEngine");
 const { getNHLTopPicks } = require("./engines/nhlEngine");
@@ -736,6 +737,26 @@ app.get("/api/free-tools/scorers/:code", async (req,res)=>{
   try{const data=await cachedFootballData(`free-scorers-${code}`,6*3600*1000,`/competitions/${code}/scorers`,{limit:20});
     const out=normalizeScorers(data); if(!out)return res.status(503).json({available:false,error:"Top scorers unavailable"}); res.json(out);
   }catch(e){res.status(503).json({available:false,error:"Top scorers unavailable"});}
+});
+
+/* Other-sports free tools: read ONLY the raw data the engines
+   already cached — zero new upstream calls, zero invented rows.
+   No cache yet (or no verified source, e.g. F1) = unavailable. */
+app.get("/api/free-tools/other/:sport", async (req, res) => {
+  const sport = String(req.params.sport || "").toLowerCase();
+  try {
+    if (sport === "f1") return res.json(otherUnavailable("f1", F1_UNAVAILABLE));
+    const conf = {
+      nba: ["nba-schedule", summarizeNba, "NBA form unavailable — engine cache is empty right now. Nothing invented."],
+      tennis: ["atp-tennis-data", summarizeTennis, "Tennis rankings/results unavailable — engine cache is empty right now. Nothing invented."],
+      ufc: ["ufc-mma-data", summarizeUfc, "UFC records/fixtures unavailable — engine cache is empty right now. Nothing invented."],
+    }[sport];
+    if (!conf) return res.status(404).json(otherUnavailable(sport, "Unknown free tool."));
+    const entry = await persistentCache.get(conf[0]);
+    const out = entry?.data ? conf[1](entry.data) : null;
+    if (!out) return res.json(otherUnavailable(sport, conf[2]));
+    res.json(out);
+  } catch (e) { res.json(otherUnavailable(sport, "Unavailable right now — nothing invented in its place.")); }
 });
 
 /* Admin-only data diagnostics: queue/cache health, NO secrets,

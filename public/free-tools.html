@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Free Football Tools — Form, H2H, Scores, Tables &amp; Top Scorers | ProPredict</title>
+<title>Free Sports Tools — Football, NBA, Tennis, UFC &amp; Odds Calculators | ProPredict</title>
 <meta name="description" content="Free football form, head-to-head, scores, league tables and top scorers from real data, plus honest injuries availability. No invented team news — unavailable stays unavailable. Then one tap into ProPredict predictions.">
-<link rel="stylesheet" href="/free-tools.css?v=freetools-v2-20270101">
+<link rel="stylesheet" href="/free-tools.css?v=freetools-v3-20270101">
 </head>
 <body><div class="ft-bg"></div><div class="ft-grid"></div>
 <main class="ft-wrap">
@@ -60,8 +60,41 @@
   <div class="ft-cta ft-left"><a class="ft-btn ft-primary" href="/">See prediction for this team →</a></div>
 </section>
 
-<p class="ft-note">Source: football-data.org, cached. Injuries: unavailable on the current free data plan — never invented, never scraped.<br>
+
+<h2 id="other-tools">Other sports &amp; calculators</h2>
+<p class="ft-lede">NBA form, tennis rankings/results and UFC records load from the same real engine cache behind our predictions — if that cache is empty, the tool says unavailable instead of inventing rows. F1 stays unavailable until a real source is verified. Calculators are exact maths and need no feed.</p>
+
+<div class="ft-tabs" role="tablist" aria-label="Other sport free tool">
+  <button class="ft-tab ft-otab on" data-sport="nba" role="tab">🏀 NBA form</button>
+  <button class="ft-tab ft-otab" data-sport="tennis" role="tab">🎾 Tennis</button>
+  <button class="ft-tab ft-otab" data-sport="ufc" role="tab">🥊 UFC records</button>
+  <button class="ft-tab ft-otab" data-sport="f1" role="tab">🏎️ F1</button>
+</div>
+<section class="ft-panel" aria-live="polite">
+  <h3 id="ftOtherTitle">🏀 NBA form</h3>
+  <div id="ftOtherBody"><p class="ft-muted">Loading real data…</p></div>
+  <div class="ft-cta ft-left"><a class="ft-btn ft-primary" href="/">See prediction for this sport →</a></div>
+</section>
+
+<section class="ft-panel">
+  <h3>🔁 Odds converter</h3>
+  <div class="ft-calc">
+    <label>Decimal odds <input id="ftOddsIn" type="number" step="0.01" min="1.01" value="2.50" inputmode="decimal"></label>
+    <div id="ftOddsOut" class="ft-calc-out" aria-live="polite"></div>
+  </div>
+  <h3 style="margin-top:28px">🧾 Accumulator calculator</h3>
+  <div class="ft-calc">
+    <label>Stake <input id="ftStakeIn" type="number" step="1" min="1" value="100" inputmode="decimal"></label>
+    <label>Leg odds (comma separated) <input id="ftLegsIn" type="text" value="1.80, 2.10, 1.65" inputmode="decimal"></label>
+    <div id="ftAccaOut" class="ft-calc-out" aria-live="polite"></div>
+  </div>
+  <p class="ft-muted">Exact maths only — a calculator result is not a prediction and never a promise. 18+ · Play responsibly.</p>
+</section>
+
+<p class="ft-note">Football source: football-data.org, cached. Injuries: unavailable on the current free data plan — never invented, never scraped.<br>
 18+ · Play responsibly. Analysis to help you decide, never a promise.</p>
 </main>
-<script src="/js/free-tools.js?v=freetools-v2-20270101"></script>
+<script src="/js/free-tools.js?v=freetools-v3-20270101"></script>
+<script src="/js/calculators.js?v=freetools-v3-20270101"></script>
+<script src="/js/other-tools.js?v=freetools-v3-20270101"></script>
 </body></html>
