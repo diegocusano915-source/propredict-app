@@ -289,6 +289,8 @@ function generateTwoOdds(allMarkets, options = {}) {
   const maxOdds = options.maxOdds || 2.15;
   const minLegProb = options.minLegProb || 62; // percent, safe legs only
   const maxLegs = options.maxLegs || 4;
+  const windowDays = options.windowDays || null; // upcoming window when set (server sets 7)
+  const nowMs = options.now != null ? options.now : Date.now();
   if (!allMarkets || typeof allMarkets !== "object") {
     return { selections: [], combinedOdds: 0, combinedProbability: 0, target,
              reason: "No market data available." };
@@ -305,6 +307,12 @@ function generateTwoOdds(allMarkets, options = {}) {
       if (pick.sampleSize != null && pick.sampleSize < 6) continue; // thin data, not safe
       const odds = parseFloat(pick.odds);
       if (!odds || odds <= 1.01 || odds > 1.9) continue;
+      // Upcoming only: skip started/finished and fixtures beyond the window.
+      const kickoff = pick.matchDate ? new Date(pick.matchDate).getTime() : NaN;
+      if (windowDays && Number.isFinite(kickoff)) {
+        if (kickoff < nowMs - 2 * 3600 * 1000) continue;
+        if (kickoff > nowMs + windowDays * 24 * 3600 * 1000) continue;
+      }
       const key = `${pick.matchId}|${pick.marketKey}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -312,14 +320,37 @@ function generateTwoOdds(allMarkets, options = {}) {
     }
   }
   candidates.sort((a, b) => b.probability - a.probability);
-  const pool = candidates.slice(0, 40);
-  let best = null;
+  // Diverse pool: taking only the highest-probability legs starves the
+  // search (their odds are too short to combine to ~2.00). Round-robin
+  // across odds buckets, safest first inside each bucket.
+  const buckets = [[1.01,1.15],[1.15,1.30],[1.30,1.45],[1.45,1.60],[1.60,1.91]]
+    .map(([lo,hi]) => candidates.filter(c => c.odds >= lo && c.odds < hi));
+  const pool = [];
+  for (let i = 0; pool.length < 48; i++) {
+    let added = false;
+    for (const b of buckets) if (b[i] && pool.length < 48) { pool.push(b[i]); added = true; }
+    if (!added) break;
+  }
+  let best = null;      // inside the ~2.00 band
+  let closest = null;   // closest safe slip when the band is unreachable
   const consider = (combo) => {
     const combinedOdds = combo.reduce((a, x) => a * x.odds, 1);
-    if (combinedOdds < minOdds || combinedOdds > maxOdds) return;
+    if (combinedOdds < 1.30 || combinedOdds > 2.30) return;
     const combinedProb = combo.reduce((a, x) => a * (x.probability / 100), 1);
-    const score = combinedProb - Math.abs(combinedOdds - target) * 0.05 - combo.length * 0.002;
-    if (!best || score > best.score) best = { combo: [...combo], combinedOdds, combinedProb, score };
+    const weakest = Math.min(...combo.map(x => x.probability));
+    // Prefer honest probability, closeness to target, fewer legs, and a
+    // stronger weakest leg (riskiest options removed, never added).
+    const score = combinedProb - Math.abs(combinedOdds - target) * 0.05
+      - combo.length * 0.002 + weakest * 0.0005;
+    const entry = { combo: [...combo], combinedOdds, combinedProb, score };
+    if (combinedOdds >= minOdds && combinedOdds <= maxOdds) {
+      if (!best || score > best.score) best = entry;
+    } else if (!closest
+        || Math.abs(combinedOdds - target) < Math.abs(closest.combinedOdds - target) - 0.01
+        || (Math.abs(Math.abs(combinedOdds - target) - Math.abs(closest.combinedOdds - target)) <= 0.01
+            && score > closest.score)) {
+      closest = entry;
+    }
   };
   const walk = (start, combo, usedMatches, oddsSoFar) => {
     if (combo.length >= 2) consider(combo);
@@ -327,29 +358,33 @@ function generateTwoOdds(allMarkets, options = {}) {
     for (let i = start; i < pool.length; i++) {
       const pick = pool[i];
       if (usedMatches.has(pick.matchId)) continue; // one leg per match
-      if (oddsSoFar * pick.odds > maxOdds && combo.length >= 1) {
-        // still may fit with a shorter later leg; only skip this pick
-        if (combo.length >= 2) continue;
-      }
+      if (oddsSoFar * pick.odds > 2.30) continue; // beyond closest-slip cap
       combo.push(pick); usedMatches.add(pick.matchId);
       walk(i + 1, combo, usedMatches, oddsSoFar * pick.odds);
       combo.pop(); usedMatches.delete(pick.matchId);
     }
   };
   walk(0, [], new Set(), 1);
-  if (!best) {
+  const chosen = best || closest;
+  if (!chosen) {
     return { selections: [], combinedOdds: 0, combinedProbability: 0, target,
-             reason: "No safe combination reaches ~2 odds from today's real fixtures. No slip forced." };
+             reason: windowDays ? `No safe legs in the next ${windowDays} days of real fixtures. No slip forced.` : "No safe combination from real fixtures. No slip forced." };
   }
-  const sources = new Set(best.combo.map(x => x.oddsSource || "model-fair"));
+  const exact = !!best;
+  const combinedOdds = Math.round(chosen.combinedOdds * 100) / 100;
+  const sources = new Set(chosen.combo.map(x => x.oddsSource || "model-fair"));
   return {
-    selections: best.combo,
-    combinedOdds: Math.round(best.combinedOdds * 100) / 100,
-    combinedProbability: Math.round(best.combinedProb * 1000) / 10, // honest %, e.g. 52.4
+    selections: chosen.combo,
+    combinedOdds,
+    combinedProbability: Math.round(chosen.combinedProb * 1000) / 10, // honest %, e.g. 52.4
     target,
+    exact,
+    windowDays,
     oddsSource: sources.size === 1 ? [...sources][0] : "mixed",
-    riskLevel: classifyRisk(best.combinedProb * 100),
-    note: "Model probability, not a guarantee. Safe legs only; riskiest options excluded.",
+    riskLevel: classifyRisk(chosen.combinedProb * 100),
+    note: exact
+      ? "Model probability, not a guarantee. Safe legs only; riskiest options excluded."
+      : `Closest safe slip: ${combinedOdds.toFixed(2)} actual combined odds — no safe combination reaches ~2.00${windowDays ? ` in the next ${windowDays} days` : ""}. Nothing forced or faked.`,
   };
 }
 
