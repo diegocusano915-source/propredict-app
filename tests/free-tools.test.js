@@ -71,6 +71,10 @@ test("free tools page + routes: versioned assets, honest copy, home link", () =>
   assert.ok(server.includes("cachedFootballData"), "form shares queue + cache");
   const home = fs.readFileSync(path.join(root, "public", "index.html"), "utf8");
   assert.ok(home.includes('href="/free-tools.html"'), "homepage links free tools");
+  assert.ok(home.includes('id="freeToolsTopBtn"'), "big free tools button at top");
+  assert.ok(home.indexOf('id="freeToolsTopBtn"') < home.indexOf('<main id="appRoot">'),
+    "free tools button above app, visible logged in and out");
+  assert.ok(home.includes("FREE TOOLS — H2H · Injuries · Form · Scores"));
   assert.deepStrictEqual(Object.keys(FREE_TOOL_COMPETITIONS),
     ["PL", "PD", "SA", "BL1", "FL1", "ELC"]);
 });
