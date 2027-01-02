@@ -55,8 +55,8 @@ test("free tools injuries: unavailable labelled, no invented players", () => {
 test("free tools page + routes: versioned assets, honest copy, home link", () => {
   const root = path.join(__dirname, "..");
   const html = fs.readFileSync(path.join(root, "public", "free-tools.html"), "utf8");
-  assert.ok(html.includes("free-tools.css?v=freetools-v3-20270101"));
-  assert.ok(html.includes("/js/free-tools.js?v=freetools-v3-20270101"));
+  assert.ok(html.includes("free-tools.css?v=freetools-v4-20270101"));
+  assert.ok(html.includes("/js/free-tools.js?v=freetools-v4-20270101"));
   assert.ok(/unavailable/i.test(html), "injuries honesty on page");
   for (const fake of ["Sample Player", "SAMPLE — ILLUSTRATIVE DATA", "Arsenal vs Chelsea (sample"])
     assert.ok(!html.includes(fake), `sample data leaked: ${fake}`);

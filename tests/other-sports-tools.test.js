@@ -73,8 +73,8 @@ test("other-sports page + route: gate copy, calculators wired, no samples", () =
     assert.ok(html.includes(s), s);
   for (const fake of ["Sample Player", "SAMPLE", "illustrative"])
     assert.ok(!html.includes(fake), `sample leaked: ${fake}`);
-  assert.ok(html.includes("/js/calculators.js?v=freetools-v3-20270101"));
-  assert.ok(html.includes("/js/other-tools.js?v=freetools-v3-20270101"));
+  assert.ok(html.includes("/js/calculators.js?v=freetools-v4-20270101"));
+  assert.ok(html.includes("/js/other-tools.js?v=freetools-v4-20270101"));
   const js = fs.readFileSync(path.join(root, "public", "js", "other-tools.js"), "utf8");
   assert.ok(js.includes("/api/free-tools/other/"));
   const server = fs.readFileSync(path.join(root, "server.js"), "utf8");
