@@ -57,7 +57,7 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase(); // env
 =========================== */
 const { getFootballTopPicks, preloadFootballPicks, SUPPORTED_COMPETITIONS } = require("./engines/footballEngine"); // Poisson/Elo model
 const { footballData } = require("./services/footballDataClient");
-const { computeForm, injuriesUnavailable } = require("./services/freeTools");
+const { computeForm, injuriesUnavailable, computeH2H, normalizeScores, normalizeStandings, normalizeScorers, FREE_TOOL_COMPETITIONS } = require("./services/freeTools");
 const { persistentCache } = require("./services/persistentCache");
 const { getBasketballTopPicks } = require("./engines/basketballEngine");
 const { getNFLTopPicks } = require("./engines/nflEngine");
@@ -699,6 +699,43 @@ app.get("/api/free-tools/injuries/:teamId", (req, res) => {
   if (!Number.isInteger(teamId) || teamId <= 0)
     return res.status(400).json({ available: false, error: "Invalid team id" });
   res.json(injuriesUnavailable(teamId));
+});
+
+
+app.get("/api/free-tools/h2h/:teamId/:opponentId", async (req, res) => {
+  try {
+    const teamId=Number(req.params.teamId), opponentId=Number(req.params.opponentId);
+    if(!Number.isInteger(teamId)||!Number.isInteger(opponentId)||teamId<=0||opponentId<=0||teamId===opponentId)
+      return res.status(400).json({available:false,error:"Pick two different teams"});
+    const response=await cachedFootballData(`team-matches-h2h-${teamId}`,24*3600*1000,`/teams/${teamId}/matches`,{status:"FINISHED",limit:100});
+    const h2h=computeH2H(response?.matches||[],teamId,opponentId,10);
+    if(!h2h) return res.status(503).json({available:false,error:"No finished head-to-head data for these teams"});
+    res.json(h2h);
+  } catch(e){res.status(503).json({available:false,error:"Head-to-head unavailable"});}
+});
+function freeToolCode(req,res){const code=String(req.params.code||"").toUpperCase();if(!FREE_TOOL_COMPETITIONS[code]){res.status(503).json({available:false,error:"League not on the free data plan"});return null}return code}
+app.get("/api/free-tools/scores/:code", async (req,res)=>{
+  const code=freeToolCode(req,res); if(!code)return;
+  try{
+    const fmt=d=>d.toISOString().slice(0,10); const now=new Date();
+    const from=fmt(new Date(now-3*864e5)), to=fmt(new Date(now.getTime()+7*864e5));
+    const data=await cachedFootballData(`free-scores-${code}-${from}-${to}`,15*60*1000,`/competitions/${code}/matches`,{dateFrom:from,dateTo:to});
+    const out=normalizeScores(data?.matches||[]);
+    if(!out)return res.status(503).json({available:false,error:"No scores or fixtures in this window"});
+    res.json(out);
+  }catch(e){res.status(503).json({available:false,error:"Scores unavailable"});}
+});
+app.get("/api/free-tools/table/:code", async (req,res)=>{
+  const code=freeToolCode(req,res); if(!code)return;
+  try{const data=await cachedFootballData(`free-table-${code}`,6*3600*1000,`/competitions/${code}/standings`,{});
+    const out=normalizeStandings(data); if(!out)return res.status(503).json({available:false,error:"League table unavailable"}); res.json(out);
+  }catch(e){res.status(503).json({available:false,error:"League table unavailable"});}
+});
+app.get("/api/free-tools/scorers/:code", async (req,res)=>{
+  const code=freeToolCode(req,res); if(!code)return;
+  try{const data=await cachedFootballData(`free-scorers-${code}`,6*3600*1000,`/competitions/${code}/scorers`,{limit:20});
+    const out=normalizeScorers(data); if(!out)return res.status(503).json({available:false,error:"Top scorers unavailable"}); res.json(out);
+  }catch(e){res.status(503).json({available:false,error:"Top scorers unavailable"});}
 });
 
 /* Admin-only data diagnostics: queue/cache health, NO secrets,

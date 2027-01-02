@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
 const path = require("path");
-const { computeForm, injuriesUnavailable, FREE_TOOL_COMPETITIONS } =
+const { computeForm, injuriesUnavailable, FREE_TOOL_COMPETITIONS, computeH2H, normalizeScores, normalizeStandings, normalizeScorers } =
   require("../services/freeTools");
 
 const match = (date, homeId, awayId, home, away) => ({
@@ -55,8 +55,8 @@ test("free tools injuries: unavailable labelled, no invented players", () => {
 test("free tools page + routes: versioned assets, honest copy, home link", () => {
   const root = path.join(__dirname, "..");
   const html = fs.readFileSync(path.join(root, "public", "free-tools.html"), "utf8");
-  assert.ok(html.includes("free-tools.css?v=freetools-20270101"));
-  assert.ok(html.includes("/js/free-tools.js?v=freetools-20270101"));
+  assert.ok(html.includes("free-tools.css?v=freetools-v2-20270101"));
+  assert.ok(html.includes("/js/free-tools.js?v=freetools-v2-20270101"));
   assert.ok(/unavailable/i.test(html), "injuries honesty on page");
   for (const fake of ["Sample Player", "SAMPLE — ILLUSTRATIVE DATA", "Arsenal vs Chelsea (sample"])
     assert.ok(!html.includes(fake), `sample data leaked: ${fake}`);
@@ -73,4 +73,19 @@ test("free tools page + routes: versioned assets, honest copy, home link", () =>
   assert.ok(home.includes('href="/free-tools.html"'), "homepage links free tools");
   assert.deepStrictEqual(Object.keys(FREE_TOOL_COMPETITIONS),
     ["PL", "PD", "SA", "BL1", "FL1", "ELC"]);
+});
+
+test("free tools h2h/scores/table/scorers normalize real payloads only",()=>{
+ const ms=[match("2026-12-20T15:00:00Z",57,61,2,0),match("2026-12-27T15:00:00Z",61,57,1,1),match("2026-12-01T15:00:00Z",57,65,9,0)];
+ const h=computeH2H(ms,57,61); assert.strictEqual(h.sampleSize,2);assert.strictEqual(h.teamWins,1);assert.strictEqual(h.draws,1);assert.strictEqual(h.teamGoals,3);
+ assert.strictEqual(computeH2H(ms,57,57),null); assert.strictEqual(computeH2H([],57,61),null);
+ const sc=normalizeScores(ms); assert.strictEqual(sc.sampleSize,3); assert.strictEqual(normalizeScores([]),null);
+ const tb=normalizeStandings({competition:{name:"Premier League"},standings:[{type:"TOTAL",table:[{position:1,team:{name:"A"},playedGames:2,won:2,draw:0,lost:0,goalsFor:5,goalsAgainst:1,goalDifference:4,points:6}]}]});
+ assert.strictEqual(tb.rows[0].points,6); assert.strictEqual(normalizeStandings({standings:[]}),null);
+ const sr=normalizeScorers({competition:{name:"Premier League"},scorers:[{player:{name:"P"},team:{name:"A"},goals:9,assists:2,penalties:1}]});
+ assert.strictEqual(sr.rows[0].goals,9); assert.strictEqual(normalizeScorers({scorers:[]}),null);
+ const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+ for(const r of ["/api/free-tools/h2h/:teamId/:opponentId","/api/free-tools/scores/:code","/api/free-tools/table/:code","/api/free-tools/scorers/:code"])assert.ok(server.includes(r),r);
+ const html=fs.readFileSync(path.join(__dirname,"..","public","free-tools.html"),"utf8");
+ for(const t of ["Head-to-head","Scores","League table","Top scorers"])assert.ok(html.includes(t),t);
 });
