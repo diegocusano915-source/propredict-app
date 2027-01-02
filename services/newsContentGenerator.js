@@ -117,11 +117,15 @@ IMPORTANT: Use only the data provided above. Reference real team names and real 
  * Written only after a match has actually FINISHED — real final score,
  * real scorers if provided, real standings context. No fabrication.
  */
-async function generateMatchReport(match, standings, h2h) {
+async function generateMatchReport(match, standings, h2h, statistics = null) {
   const scorersText = (match.scorers && match.scorers.length > 0)
     ? `\nGOALSCORERS (chronological, real data):\n${match.scorers.map(s => `- ${s.minute}' ${s.name} (${s.team})`).join('\n')}`
     : '\nNo goalscorer detail available — do NOT invent scorer names.';
 
+  const stats = statistics || match.statistics || null;
+  const statsText = stats?.available
+    ? `\nFINAL STATISTICS CHECKED (real feed fields only):\nHalf-time: ${stats.halfTime?.home ?? '?'}-${stats.halfTime?.away ?? '?'}\nGoals: ${stats.goals?.length ? stats.goals.map(g => `${g.minute ?? '?'}' ${g.scorer} (${g.team || ''})`).join('; ') : 'not in feed'}\nBookings: ${stats.bookings?.length ? stats.bookings.map(b => `${b.minute ?? '?'}' ${b.player} ${b.card || ''}`).join('; ') : 'not in feed'}\nSubstitutions count: ${stats.substitutions ?? 'not in feed'}`
+    : `\nFINAL STATISTICS: ${stats?.reason || 'Detailed final statistics unavailable; final score only.'} Do NOT invent possession, shots, xG, scorers or cards.`;
   const prompt = `Write a DETAILED post-match football report using ONLY the following REAL data. Do NOT invent any information.
 
 FINAL RESULT: ${match.homeTeam.name} ${match.goals.home ?? '?'}-${match.goals.away ?? '?'} ${match.awayTeam.name}
@@ -129,6 +133,7 @@ LEAGUE: ${match.league.name} (${match.league.country})
 ROUND: ${match.league.round || 'TBD'}
 STATUS: ${match.status}
 ${scorersText}
+${statsText}
 
 ${standings.length > 0 ? `CURRENT STANDINGS (Top 10):\n${standings.map(s => `${s.rank}. ${s.team} — P:${s.played} W:${s.wins} D:${s.draws} L:${s.losses} GD:${s.goalDiff} Pts:${s.points} Form:${s.form}`).join('\n')}` : 'No standings data available.'}
 
@@ -140,6 +145,9 @@ Write a DETAILED report of 900-1,200 words in this format (use HTML):
 
 <h2>How the Scoreline Was Built</h2>
 <p>If goalscorer data is provided, walk through the goals chronologically with each real scorer and minute. If NOT provided, analyse the scoreline and what the result does for each side — and say plainly that scorers were not in the data feed rather than inventing any.</p>
+
+<h2>Final Statistics Check</h2>
+<p>Use only the checked final statistics above. If detailed statistics were unavailable, say so plainly and do not invent possession, shots, xG, scorers or cards.</p>
 
 <h2>Standings Impact</h2>
 <p>Detailed analysis using the real table: points won or lost, positions, goal difference swings, form strings.</p>
@@ -295,6 +303,24 @@ function isResultMatch(match) {
   return !!match && ['FT', 'AET', 'PEN'].includes(match.status)
     && match.goals && match.goals.home != null && match.goals.away != null;
 }
+/* Result timing: estimated FT = kickoff + 110 min (90 + half-time +
+   stoppage allowance). Target publish window is FT+30 to FT+50
+   (kickoff+140 to +160). If the window is missed, still eligible
+   afterwards so reports are not lost; never before FT+30. */
+const RESULT_EARLIEST_AFTER_KICKOFF_MS = 140 * 60 * 1000;
+const RESULT_TARGET_LATEST_AFTER_KICKOFF_MS = 160 * 60 * 1000;
+function resultTiming(match, now = Date.now()) {
+  const kick = new Date(match?.date).getTime();
+  if (!Number.isFinite(kick)) return { eligible: false, inTargetWindow: false };
+  const age = now - kick;
+  return {
+    eligible: isResultMatch(match) && age >= RESULT_EARLIEST_AFTER_KICKOFF_MS,
+    inTargetWindow: age >= RESULT_EARLIEST_AFTER_KICKOFF_MS && age <= RESULT_TARGET_LATEST_AFTER_KICKOFF_MS,
+    estimatedFullTime: new Date(kick + 110 * 60 * 1000).toISOString(),
+    publishAfter: new Date(kick + RESULT_EARLIEST_AFTER_KICKOFF_MS).toISOString()
+  };
+}
+function isResultReady(match, now = Date.now()) { return resultTiming(match, now).eligible; }
 function topResult(fixtures) {
   return (fixtures || []).filter(isResultMatch)
     .sort((a, b) => (Math.abs(b.goals.home - b.goals.away) - Math.abs(a.goals.home - a.goals.away))
@@ -311,9 +337,9 @@ function buildRoundupHeadline(league, fixtures, standings) {
 function buildDigestHeadline(leagueSummaries) {
   for (const ls of leagueSummaries || []) {
     const result = topResult(ls.fixtures);
-    if (result) return `Weekend Football Digest: ${result.homeTeam.name} ${result.goals.home}-${result.goals.away} ${result.awayTeam.name} and the Top-Five League Results`;
+    if (result) return `Weekend Football Digest: ${result.homeTeam.name} ${result.goals.home}-${result.goals.away} ${result.awayTeam.name} Headlines the Football Digest`;
   }
-  return `Weekend Football Digest: Results & Standings Across Europe's Top Five Leagues`;
+  return `Weekend Football Digest: Results & Standings Across the Covered Leagues`;
 }
 
 module.exports = {
@@ -326,6 +352,8 @@ module.exports = {
   generateSlug,
   isPreviewMatch,
   isResultMatch,
+  isResultReady,
+  resultTiming,
   buildRoundupHeadline,
   buildDigestHeadline
 };

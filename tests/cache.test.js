@@ -189,5 +189,5 @@ test("UI/server regression: no API-limits overwrite, free leagues, diagnostics",
   assert.ok(server.includes("preloadFootballPicks"));
   const news = fs.readFileSync(path.join(root, "services/newsDataService.js"), "utf8");
   assert.ok(news.includes("footballDataClient"), "news shares the queue");
-  assert.ok(!news.includes("code: 'BSA'"), "news league scan reduced");
+  assert.ok(news.includes("code: 'BSA'") && news.includes("rotate 2 priority-2"), "news expansion capped/rotated, preload unchanged");
 });

@@ -1265,7 +1265,7 @@ app.get('/feed.xml', async (req, res) => {
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel>
   <title>ProPredict News Desk</title>
   <link>${SITE_URL}/news.html</link>
-  <description>AI-written previews and result reports from football-data.org fixtures and standings across Europe's top five leagues.</description>
+  <description>Previews before matches and result reports 30-50 minutes after full time across 10 football competitions plus cache-backed NBA, tennis, UFC, NFL, NHL, MLB and darts. Every card names its source.</description>
   <language>en</language>
 ${items}
 </channel></rss>`);
@@ -1273,13 +1273,14 @@ ${items}
 
 app.get("/news", async (req, res) => {
   try {
-    const { page, limit, league, category, search } = req.query;
+    const { page, limit, league, category, search, sport } = req.query;
     const result = await getArticles({
       page: parseInt(page) || 1,
       limit: Math.min(parseInt(limit) || 20, 50),
       league,
       category,
-      search
+      search,
+      sport
     });
     res.json(result);
   } catch (err) {
@@ -1317,7 +1318,11 @@ app.get("/news/meta", async (req, res) => {
     res.json({
       ...meta,
       schedulerActive: !!(process.env.FOOTBALL_DATA_KEY && process.env.OPENROUTER_API_KEY),
-      supportedLeagues: LEAGUES.length
+      supportedLeagues: LEAGUES.length,
+      supportedLeaguesList: LEAGUES.map(l => l.name),
+      supportedSports: ['football','basketball','tennis','mma','nfl','nhl','mlb','darts'],
+      otherSportsSource: 'existing engine cache only; unavailable when cache empty',
+      resultTiming: '30-50 minutes after estimated full time, final statistics checked'
     });
   } catch (err) {
     res.status(500).json({ error: "Failed to load news metadata" });

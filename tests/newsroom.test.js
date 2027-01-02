@@ -6,7 +6,7 @@ const path = require("path");
 const root = path.join(__dirname, "..");
 const read = p => fs.readFileSync(path.join(root, p), "utf8");
 const {
-  isPreviewMatch, isResultMatch, buildRoundupHeadline, buildDigestHeadline
+  isPreviewMatch, isResultMatch, isResultReady, resultTiming, buildRoundupHeadline, buildDigestHeadline
 } = require("../services/newsContentGenerator");
 const { listArticle, decorateArticle, normalizeLeague } = require("../services/newsStorage");
 const { LEAGUES } = require("../services/newsDataService");
@@ -36,11 +36,11 @@ test("newsroom: preview path is before kickoff only, result path is full-time on
   assert.ok(scheduler.includes("isPreviewMatch(m)"), "scheduler gates previews");
   assert.ok(scheduler.includes("category: 'Match Preview'") && scheduler.includes("type: 'preview'"));
   const updater = read("services/newsUpdater.js");
-  assert.ok(updater.includes("isResultMatch(m)"), "updater gates results");
+  assert.ok(updater.includes("isResultReady(m)"), "updater gates result timing");
   assert.ok(updater.includes("category: 'Match Report'") && updater.includes("type: 'report'"));
   assert.ok(updater.includes("Full-Time Report"), "result title is explicit");
   // Regression: helpers live in newsContentGenerator, not newsStorage.
-  assert.ok(updater.includes("generateSlug, generateSummary, estimateReadTime, isResultMatch } = require('./newsContentGenerator')"));
+  assert.ok(updater.includes("isResultReady, resultTiming } = require('./newsContentGenerator')"));
   assert.ok(!updater.includes("generateSlug, generateSummary, estimateReadTime, loadCoveredMatchIds"));
   // A failed report generation must retry, not be marked covered.
   assert.ok(updater.indexOf("covered.add(String(match.id)); // only after a report exists") > updater.indexOf("await addArticle({"));
@@ -68,10 +68,10 @@ test("newsroom: seeded preview/result cards carry label, generatedAt, source, AI
   assert.equal(decorateArticle({ category: "League Roundup", tags: ["result", "preview"] }).label, "Results & Preview");
 });
 
-test("newsroom: honest five leagues, no zero-fabrication claim, specific headlines", () => {
-  assert.equal(LEAGUES.length, 5);
-  assert.deepEqual(LEAGUES.map(l => l.name),
-    ["Premier League", "La Liga", "Serie A", "Bundesliga", "Ligue 1"]);
+test("newsroom: honest ten football competitions, no zero-fabrication claim, specific headlines", () => {
+  assert.equal(LEAGUES.length, 10);
+  assert.deepEqual(LEAGUES.map(l => l.code),
+    ["PL", "PD", "SA", "BL1", "FL1", "CL", "ELC", "DED", "PPL", "BSA"]);
   const surfaces = ["public/index.html", "public/news.html", "public/blog.html", "server.js", "services/newsSocial.js"]
     .map(read).join("\n");
   assert.ok(!/20\+ leagues|20 leagues covered/i.test(surfaces));
@@ -104,10 +104,53 @@ test("newsroom: slug routing, meta ordering, one surface, cards hide zero reads"
     assert.ok(html.includes("encodeURIComponent(a.slug)"), `${page} encodes slug`);
   }
   assert.ok(read("public/index.html").includes('href="/news.html"'), "view-all goes to news desk");
-  assert.ok(read("public/news.html").includes('data-category="Match Report"'), "result filter exists");
-  assert.ok(read("public/news.html").includes('data-category="Match Preview"'), "preview filter exists");
+  assert.ok(read("public/news.html").includes('data-category="result"'), "result filter exists");
+  assert.ok(read("public/news.html").includes('data-category="preview"'), "preview filter exists");
   // Regression: skeleton reset string must be a template literal (multiline
   // single-quoted string was a SyntaxError that killed the whole desk script).
   assert.ok(read("public/news.html").includes("container.innerHTML = `<div"));
   assert.ok(!read("public/news.html").includes("dateStyle:'medium', timeStyle"), "invalid Intl option combo");
+});
+
+test("newsroom expansion: result 30-50 min after estimated FT, stats checked", () => {
+  const kick = Date.parse("2027-01-02T15:00:00Z");
+  const m = { ...resultMatch, date: new Date(kick).toISOString() };
+  assert.equal(isResultReady(m, kick + 139 * 60000), false, "before FT+30 waits");
+  assert.equal(isResultReady(m, kick + 140 * 60000), true);
+  assert.equal(resultTiming(m, kick + 150 * 60000).inTargetWindow, true);
+  assert.equal(isResultReady(m, kick + 300 * 60000), true, "missed window still publishes");
+  const updater = read("services/newsUpdater.js");
+  assert.ok(updater.includes("getMatchStatistics(match.id)"), "final stats checked");
+  assert.ok(updater.includes("15 * 60 * 1000"), "15-min poll hits window");
+  assert.ok(read("services/newsDataService.js").includes("Detailed final statistics unavailable"), "unavailable labelled");
+  assert.ok(read("services/newsContentGenerator.js").includes("Do NOT invent possession, shots, xG"), "no invented stats");
+});
+
+test("newsroom expansion: Result filter matches reports and result roundups; sport filter", async () => {
+  const { getArticles } = require("../services/newsStorage");
+  // File-mode in tests: filter logic exercised via seeded articles if present;
+  // unit-check alias behaviour through decorate + source contract instead.
+  const storage = read("services/newsStorage.js");
+  assert.ok(storage.includes("'match report': ['report', 'result']"));
+  assert.ok(storage.includes("aliases.some(x => tags.includes(x))"), "result-tagged roundups match");
+  assert.ok(storage.includes("a.sport"), "sport filter");
+  assert.equal(typeof getArticles, "function");
+});
+
+test("newsroom expansion: other sports cache-only, no invented articles", async () => {
+  const { buildOtherSportArticles, collectOtherSportArticles, SPORTS } = require("../services/newsOtherSports");
+  const nba = SPORTS.find(x => x.sport === "basketball");
+  const built = buildOtherSportArticles(nba, {
+    results: [{ home: "Lakers", away: "Celtics", homeScore: 110, awayScore: 104, playedOn: "2027-01-01T00:00:00Z" }],
+    fixtures: [{ home: "Knicks", away: "Heat", date: new Date(Date.now() + 86400000).toISOString() }]
+  });
+  assert.deepEqual(built.map(a => a.type).sort(), ["preview", "report"]);
+  assert.ok(built.every(a => a.aiWritten === false && a.source.includes("engine cache")));
+  assert.deepEqual(buildOtherSportArticles(nba, null), []);
+  const empty = await collectOtherSportArticles({ cache: { get: async () => null } });
+  assert.deepEqual(empty.articles, [], "empty cache = unavailable, nothing invented");
+  assert.ok(empty.unavailable.includes("basketball"));
+  const capped = await collectOtherSportArticles({ cap: 2, cache: { get: async () => ({ data: {
+    results: [{ home: "A", away: "B", homeScore: 1, awayScore: 0, playedOn: "2027-01-01T00:00:00Z" }], fixtures: [] } }) } });
+  assert.equal(capped.articles.length, 2, "per-run cap");
 });

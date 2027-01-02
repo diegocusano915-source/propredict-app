@@ -1,8 +1,8 @@
 /**
  * ProPredict News Data Service
  * Fetches REAL match data from football-data.org (FREE tier: 10 req/min)
- * Covers the top-5 leagues only (freemium budget: every extra
- * league is another API call competing with the picks engine)
+ * Covers 10 football-data.org free-tier competitions with rotation
+ * caps so news never starves the picks engine
  * 
  * Required env vars:
  *   FOOTBALL_DATA_KEY - Free API key from football-data.org (no credit card needed)
@@ -14,8 +14,8 @@ const { persistentCache } = require('./persistentCache');
 
 const BASE = 'https://api.football-data.org/v4';
 
-// Leagues available on football-data.org FREE tier
-// Note: CL, EL, EC require paid tier — omitted here
+// Competitions verified on football-data.org FREE tier (12 total;
+// WC/EC tournaments omitted from weekly news rotation).
 const LEAGUES = [
   // Top 5 European leagues
   { code: 'PL',  name: 'Premier League',    country: 'England', flag: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}', priority: 1 },
@@ -23,8 +23,12 @@ const LEAGUES = [
   { code: 'SA',  name: 'Serie A',            country: 'Italy',   flag: '\ud83c\uddee\ud83c\uddf9', priority: 1 },
   { code: 'BL1', name: 'Bundesliga',         country: 'Germany', flag: '\ud83c\udde9\ud83c\uddea', priority: 1 },
   { code: 'FL1', name: 'Ligue 1',            country: 'France',  flag: '\ud83c\uddeb\ud83c\uddf7', priority: 1 },
-  // Secondary leagues
-  // Rest of world
+  { code: 'CL',  name: 'Champions League',   country: 'Europe', flag: '\u{1F3C6}', priority: 1 },
+  // Secondary free-tier leagues (rotated, capped per scan)
+  { code: 'ELC', name: 'Championship',       country: 'England', flag: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}', priority: 2 },
+  { code: 'DED', name: 'Eredivisie',         country: 'Netherlands', flag: '\u{1F1F3}\u{1F1F1}', priority: 2 },
+  { code: 'PPL', name: 'Primeira Liga',      country: 'Portugal', flag: '\u{1F1F5}\u{1F1F9}', priority: 2 },
+  { code: 'BSA', name: 'Brazil Serie A',     country: 'Brazil', flag: '\u{1F1E7}\u{1F1F7}', priority: 2 },
 ];
 
 /* Shared queue + persistent cache: news no longer competes with
@@ -34,7 +38,7 @@ const LEAGUES = [
 const CACHE_TTL = 12 * 60 * 60 * 1000;
 const MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
-async function apiGet(endpoint) {
+async function apiGet(endpoint, ttlMs = CACHE_TTL) {
   const key = `news-fd:${endpoint}`;
   const entry = await persistentCache.get(key);
   if (entry && !entry.stale) return entry.data;
@@ -42,7 +46,7 @@ async function apiGet(endpoint) {
     const [pathname, query] = endpoint.split('?');
     const params = Object.fromEntries(new URLSearchParams(query || ''));
     const data = await footballData.get(pathname, params);
-    await persistentCache.set(key, data, CACHE_TTL);
+    await persistentCache.set(key, data, ttlMs);
     return data;
   } catch (e) {
     if (entry && entry.ageMs <= MAX_STALE_MS) {
@@ -80,7 +84,9 @@ async function getRecentFixtures(competitionCode) {
   const lastWeek = new Date();
   lastWeek.setDate(lastWeek.getDate() - 7);
   const from = formatDate(lastWeek);
-  const data = await apiGet(`/competitions/${competitionCode}/matches?dateFrom=${from}&dateTo=${today}&status=FINISHED`);
+  // Short TTL: Result reports target 30-50 min after FT, so a 12h
+  // cache would hide fresh results. 10 min, shared queue, capped runs.
+  const data = await apiGet(`/competitions/${competitionCode}/matches?dateFrom=${from}&dateTo=${today}&status=FINISHED`, 10 * 60 * 1000);
   return (data.matches || []).map(m => normalizeMatch(m));
 }
 
@@ -88,7 +94,7 @@ async function getRecentFixtures(competitionCode) {
  * Get league standings
  */
 async function getStandings(competitionCode) {
-  const data = await apiGet(`/competitions/${competitionCode}/standings`);
+  const data = await apiGet(`/competitions/${competitionCode}/standings`, 6 * 60 * 60 * 1000);
   return (data.standings?.[0]?.table || []).map(s => ({
     rank: s.position,
     team: s.team.name,
@@ -144,6 +150,36 @@ async function getTopScorers(competitionCode) {
     playedMinutes: s.playedMinutes || 0,
     rating: s.rating || '0'
   }));
+}
+
+/* Final match statistics check. Free tier may omit goals/bookings/
+   substitutions; return only fields actually present, never invented. */
+async function getMatchStatistics(matchId) {
+  try {
+    const data = await apiGet(`/matches/${matchId}`, 6 * 60 * 60 * 1000);
+    const m = data.match || data;
+    const stats = {
+      status: m.status || null,
+      halfTime: m.score?.halfTime || null,
+      fullTime: m.score?.fullTime || null,
+      winner: m.score?.winner || null,
+      goals: Array.isArray(m.goals) ? m.goals.map(g => ({
+        minute: g.minute ?? null, team: g.team?.name || null,
+        scorer: g.scorer?.name || null, assist: g.assist?.name || null,
+        type: g.type || null })).filter(g => g.scorer) : [],
+      bookings: Array.isArray(m.bookings) ? m.bookings.map(b => ({
+        minute: b.minute ?? null, team: b.team?.name || null,
+        player: b.player?.name || null, card: b.card || null })).filter(b => b.player) : [],
+      substitutions: Array.isArray(m.substitutions) ? m.substitutions.length : null,
+      referees: Array.isArray(m.referees) ? m.referees.map(r => r.name).filter(Boolean) : []
+    };
+    stats.available = !!(stats.fullTime && (stats.goals.length || stats.bookings.length || stats.halfTime));
+    if (!stats.available) stats.reason = 'Detailed final statistics unavailable on current football-data.org plan; final score only.';
+    return stats;
+  } catch (e) {
+    return { available: false, goals: [], bookings: [], substitutions: null,
+      reason: 'Detailed final statistics unavailable from football-data.org; final score only.' };
+  }
 }
 
 /**
@@ -208,8 +244,14 @@ async function scanWeeklyMatches() {
   let apiCalls = 0;
 
   const sortedLeagues = [...LEAGUES].sort((a, b) => a.priority - b.priority);
+  // Quota cap: all priority-1 + rotate 2 priority-2 per scan (8 calls max,
+  // 12h cache, shared queue) instead of every league every run.
+  const p1 = sortedLeagues.filter(l => l.priority === 1);
+  const p2 = sortedLeagues.filter(l => l.priority > 1);
+  const rot = p2.length ? Math.floor(Date.now() / 86400000) % p2.length : 0;
+  const scanLeagues = [...p1, ...p2.slice(rot).concat(p2.slice(0, rot)).slice(0, 2)];
 
-  for (const league of sortedLeagues) {
+  for (const league of scanLeagues) {
     try {
       const fixtures = await getFixtures(league.code, dateFrom, dateTo);
       apiCalls++;
@@ -355,6 +397,7 @@ module.exports = {
   getStandings,
   getHeadToHead,
   getTopScorers,
+  getMatchStatistics,
   formatDate,
   formatDatePretty
 };

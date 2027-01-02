@@ -1,25 +1,25 @@
 /**
  * ProPredict — Invisible Match Updater
  * Watches for matches that have actually been PLAYED (status FINISHED on
- * football-data.org) and auto-publishes a detailed match report the moment
- * a result lands — no manual trigger, no fake coverage.
+ * football-data.org) and auto-publishes a detailed match report 30-50 minutes
+ * after estimated full time, after checking final statistics — no manual trigger, no fake coverage.
  *
  * FREE-TIER FRIENDLY:
- *   - Polls every 45 minutes
+ *   - Polls every 15 minutes (target window is 20 min wide)
  *   - Only 1 API request per league per run (finished matches, last 36h)
- *   - Staggers leagues across runs (3 leagues checked per run, rotating)
+ *   - Staggers leagues across runs (4 leagues checked per run, rotating)
  *   - Max 2 AI articles per run
  *   - A match is only ever reported once (persisted covered-ID set)
  *   - Silent no-ops when no new results exist
  */
 
 const { addArticle, loadArticles, loadCoveredMatchIds, saveCoveredMatchIds } = require('./newsStorage');
-const { generateMatchReport, generateSlug, generateSummary, estimateReadTime, isResultMatch } = require('./newsContentGenerator');
-const { LEAGUES, getRecentFixtures, getStandings } = require('./newsDataService');
+const { generateMatchReport, generateSlug, generateSummary, estimateReadTime, isResultMatch, isResultReady, resultTiming } = require('./newsContentGenerator');
+const { LEAGUES, getRecentFixtures, getStandings, getMatchStatistics } = require('./newsDataService');
 const { announceNewArticles } = require('./newsSocial');
 
-const CHECK_INTERVAL_MS = 45 * 60 * 1000; // every 45 minutes
-const LEAGUES_PER_RUN = 3;      // rotate: 3 leagues checked per run
+const CHECK_INTERVAL_MS = 15 * 60 * 1000; // every 15 minutes
+const LEAGUES_PER_RUN = 4;      // rotate: 3 leagues checked per run
 const MAX_ARTICLES_PER_RUN = 2; // AI cost cap
 const COVERED_KEY = 'news_covered_match_ids';
 
@@ -48,7 +48,7 @@ async function checkForPlayedMatches() {
       let finished = [];
       try {
         finished = (await getRecentFixtures(league.code))
-          .filter(m => isResultMatch(m) && !covered.has(String(m.id)))
+          .filter(m => isResultReady(m) && !covered.has(String(m.id)))
           .filter(m => {
             // Only FRESH results (last 36h) — older finished matches are the
             // weekly digest's job, not the live updater's
@@ -60,15 +60,18 @@ async function checkForPlayedMatches() {
       }
       if (finished.length === 0) continue;
 
-      // Most recent result first; one report per run per league
-      const match = finished.sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+      // Oldest eligible first so the FT+30..50 target window is hit;
+      // missed-window results still publish on a later run.
+      const match = finished.sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+      const timing = resultTiming(match);
       const slug = generateSlug(`${match.homeTeam.name} vs ${match.awayTeam.name} Report`);
       if (existingSlugs.has(slug)) { covered.add(String(match.id)); await saveCoveredMatchIds(covered); continue; }
 
       try {
         let standings = [];
         try { standings = (await getStandings(league.code)) || []; } catch (_) {}
-        const content = await generateMatchReport(match, standings, []);
+        const statistics = await getMatchStatistics(match.id);
+        const content = await generateMatchReport(match, standings, [], statistics);
         await addArticle({
           slug,
           title: `${match.homeTeam.name} ${match.goals.home}-${match.goals.away} ${match.awayTeam.name}: Full-Time Report — ${league.name}`,
@@ -84,7 +87,10 @@ async function checkForPlayedMatches() {
             date: match.date,
             round: match.league?.round,
             score: `${match.goals.home}-${match.goals.away}`,
-            scorers: match.scorers || []
+            scorers: statistics.goals || [],
+            statistics,
+            estimatedFullTime: timing.estimatedFullTime,
+            resultWindow: '30-50 minutes after estimated full time'
           },
           tags: ['report', 'result', league.name.toLowerCase().replace(/\s+/g, '-'),
                  match.homeTeam.name.toLowerCase().replace(/\s+/g, '-'),
@@ -121,8 +127,8 @@ function startMatchUpdater() {
   }
   setTimeout(() => checkForPlayedMatches().catch(() => {}), 5 * 60 * 1000);
   setInterval(() => checkForPlayedMatches().catch(() => {}), CHECK_INTERVAL_MS);
-  console.log('\u26A1 Match updater ACTIVE — checks for played matches every 45 min (free-tier pacing)');
+  console.log('\u26A1 Match updater ACTIVE — checks every 15 min; reports 30-50 min after estimated FT (free-tier pacing)');
   return true;
 }
 
-module.exports = { startMatchUpdater, checkForPlayedMatches };
+module.exports = { startMatchUpdater, checkForPlayedMatches, CHECK_INTERVAL_MS, LEAGUES_PER_RUN, MAX_ARTICLES_PER_RUN };

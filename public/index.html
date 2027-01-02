@@ -16,11 +16,11 @@
   </script>
   <meta charset="UTF-8">
   <title>ProPredict — Multi-Sport Probability Intelligence</title>
-  <meta name="description" content="Data-driven football predictions, match previews and AI-written previews and result reports across Europe's top five leagues. See today's probabilities free — upgrade for premium tips.">
+  <meta name="description" content="Data-driven football predictions, match previews and AI-written previews and result reports across 10 football competitions and other sports. See today's probabilities free — upgrade for premium tips.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ProPredict">
   <meta property="og:title" content="ProPredict — Live Football Predictions, Previews & News">
-  <meta property="og:description" content="Data-driven football predictions, match previews and AI-written previews and result reports across Europe's top five leagues. See today's probabilities free — upgrade for premium tips.">
+  <meta property="og:description" content="Data-driven football predictions, match previews and AI-written previews and result reports across 10 football competitions and other sports. See today's probabilities free — upgrade for premium tips.">
   <meta property="og:image" content="https://propredict-app.onrender.com/og-image.png">
   <meta property="og:url" content="https://propredict-app.onrender.com/index.html">
   <meta name="twitter:card" content="summary_large_image">
@@ -430,7 +430,7 @@
 <div class="emerald-grid">
 <div class="emerald-tile"><div class="emerald-tag">FIRST HALF</div><h3>HT markets</h3><p>HT result and totals for fast-starting teams.</p></div>
 <div class="emerald-tile"><div class="emerald-tag">ACCA</div><h3>Accumulators</h3><p>Combined odds from real pick prices, same-match clashes removed.</p></div>
-<div class="emerald-tile"><div class="emerald-tag">NEWS</div><h3>Match news</h3><p>Previews before kickoff and result reports after full time across Europe's top five leagues.</p></div>
+<div class="emerald-tile"><div class="emerald-tag">NEWS</div><h3>Match news</h3><p>Previews before kickoff and result reports after full time across 10 football competitions and other sports.</p></div>
 </div></section>
 
 <section class="emerald-section"><div class="emerald-kicker">LATEST FOOTBALL NEWS</div><h2 class="big">Real teams, real analysis.</h2>
@@ -754,7 +754,7 @@
       const articles = data.articles || [];
       const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       if (articles.length === 0) {
-        container.innerHTML = '<div class="public-blog-card" style="opacity:0.6"><span class="blog-category">Coming Soon</span><h3>News articles will appear here</h3><p>AI-written previews and result reports from Europe\'s top five leagues.</p></div>';
+        container.innerHTML = '<div class="public-blog-card" style="opacity:0.6"><span class="blog-category">Coming Soon</span><h3>News articles will appear here</h3><p>AI-written previews and result reports from 10 football competitions and other sports.</p></div>';
         return;
       }
       container.innerHTML = articles.map(a => {
