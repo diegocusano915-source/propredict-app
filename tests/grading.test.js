@@ -186,7 +186,7 @@ test("service: record then grade from cached real results + public record", asyn
 test("UI wiring: public record section + record.js, no fake accuracy", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
   assert.match(html, /id="recordWL"/);
-  assert.match(html, /record\.js\?v=grading-20261226/);
+  assert.match(html, /record\.js\?v=accuracy-20270101/);
   assert.doesNotMatch(html, /67\.4|68\.7|65–75% accuracy/);
   const mig = fs.readFileSync(path.join(__dirname, "..",
     "docs", "migrations", "20261226_propredict_picks.sql"), "utf8");

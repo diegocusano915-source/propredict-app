@@ -21,12 +21,14 @@ window.loadPerformanceSummary = async function loadPerformanceSummary() {
 
     if (window.DOM.perfWinRate) {
       window.DOM.perfWinRate.textContent =
-        data.winRate ? data.winRate + "%" : "0%";
+        data.winRate != null ? data.winRate + "%" : "—";
     }
 
     if (window.DOM.perfROI) {
+      // No priced (bookmaker-odds) picks yet = no ROI claim, never 0%.
       window.DOM.perfROI.textContent =
-        data.roi ? data.roi + "%" : "0%";
+        data.roiPicks && data.roi != null
+          ? (data.roi > 0 ? "+" : "") + data.roi + "%" : "—";
     }
 
   } catch (error) {
