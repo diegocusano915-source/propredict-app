@@ -22,7 +22,7 @@ test("homepage emerald: rotating banner, countdown, preserved auth/news, no fake
     assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
   assert.ok(html.includes("home-emerald.css?v="), "versioned emerald css");
   assert.ok(html.includes("home-emerald.js?v="), "versioned emerald js");
-  assert.ok(html.includes("/pricing.html") && html.includes("/blog.html"));
+  assert.ok(html.includes("/pricing.html") && html.includes("/news.html"));
   for (const fake of ["67.4", "Oct 20, 2026", "betaCountdownBanner", "oracle has spoken"])
     assert.ok(!html.includes(fake), `fake/old content present: ${fake}`);
 });

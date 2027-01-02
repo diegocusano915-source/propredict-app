@@ -18,7 +18,7 @@ const BASE = 'https://api.football-data.org/v4';
 // Note: CL, EL, EC require paid tier — omitted here
 const LEAGUES = [
   // Top 5 European leagues
-  { code: 'PL',  name: 'Premier League',    country: 'England', flag: '\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc77\udb40\udc7c', priority: 1 },
+  { code: 'PL',  name: 'Premier League',    country: 'England', flag: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}', priority: 1 },
   { code: 'PD',  name: 'La Liga',            country: 'Spain',   flag: '\ud83c\uddea\ud83c\udddf8', priority: 1 },
   { code: 'SA',  name: 'Serie A',            country: 'Italy',   flag: '\ud83c\uddee\ud83c\uddf9', priority: 1 },
   { code: 'BL1', name: 'Bundesliga',         country: 'Germany', flag: '\ud83c\udde9\ud83c\uddea', priority: 1 },
