@@ -57,6 +57,7 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase(); // env
 =========================== */
 const { getFootballTopPicks, preloadFootballPicks, SUPPORTED_COMPETITIONS } = require("./engines/footballEngine"); // Poisson/Elo model
 const { footballData } = require("./services/footballDataClient");
+const { computeForm, injuriesUnavailable } = require("./services/freeTools");
 const { persistentCache } = require("./services/persistentCache");
 const { getBasketballTopPicks } = require("./engines/basketballEngine");
 const { getNFLTopPicks } = require("./engines/nflEngine");
@@ -674,6 +675,30 @@ app.get("/api/team-analysis/:teamId", async (req, res) => {
                   "Avg Goals For": (gf / matches.length).toFixed(2), "Avg Goals Against": (ga / matches.length).toFixed(2) },
       firstHalf: { "FH Over 0.5 %": pct(fhOver05, fhMatches) } });
   } catch (e) { res.status(503).json({ error: "Team analysis unavailable" }); }
+});
+
+/* Free tools: real form from finished matches (shared queue + cache);
+   injuries unavailable on the free plan — labelled, never invented. */
+app.get("/api/free-tools/form/:teamId", async (req, res) => {
+  try {
+    const teamId = Number(req.params.teamId);
+    if (!Number.isInteger(teamId) || teamId <= 0)
+      return res.status(400).json({ available: false, error: "Invalid team id" });
+    const response = await cachedFootballData(
+      `team-matches-${teamId}`, 24 * 3600 * 1000,
+      `/teams/${teamId}/matches`, { status: "FINISHED", limit: 20 });
+    const form = computeForm(response?.matches || [], teamId, 10);
+    if (!form)
+      return res.status(503).json({ available: false, error: "No finished-match data for this team" });
+    res.json(form);
+  } catch (e) { res.status(503).json({ available: false, error: "Team form unavailable" }); }
+});
+
+app.get("/api/free-tools/injuries/:teamId", (req, res) => {
+  const teamId = Number(req.params.teamId);
+  if (!Number.isInteger(teamId) || teamId <= 0)
+    return res.status(400).json({ available: false, error: "Invalid team id" });
+  res.json(injuriesUnavailable(teamId));
 });
 
 /* Admin-only data diagnostics: queue/cache health, NO secrets,

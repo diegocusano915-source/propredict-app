@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Free Football Tools — Team Form &amp; Injuries | ProPredict</title>
+<meta name="description" content="Free football team form from real finished matches, plus honest injuries availability. No invented team news — unavailable stays unavailable. Then one tap into ProPredict predictions.">
+<link rel="stylesheet" href="/free-tools.css?v=freetools-20270101">
+</head>
+<body><div class="ft-bg"></div><div class="ft-grid"></div>
+<main class="ft-wrap">
+<nav class="ft-nav"><a class="ft-logo" href="/">Pro<span>Predict</span></a><span class="ft-pill">● Free tools · Football first</span></nav>
+
+<section class="ft-hero">
+  <div class="ft-kicker">Free tools · No sign-up to look</div>
+  <h1><span class="ft-word">Check</span> <span class="ft-word ft-shine">form.</span><br><span class="ft-word">Injuries, honestly.</span></h1>
+  <p class="ft-sub">Team form from real finished matches. Injuries only when a real source feeds them — if the data is not there, this page says unavailable instead of inventing team news.</p>
+  <div class="ft-cta"><a class="ft-btn ft-primary" href="#tools">Open free tools ↓</a><a class="ft-btn ft-ghost" href="/">See predictions →</a></div>
+</section>
+
+<section class="ft-stats" aria-label="Free tools at a glance">
+  <div class="ft-stat"><b>2</b><span>Football tools live — form + injuries status</span></div>
+  <div class="ft-stat"><b>6</b><span>Leagues on the free data plan</span></div>
+  <div class="ft-stat"><b>0</b><span>Invented players, scores or streaks</span></div>
+  <div class="ft-stat"><b>FREE</b><span>To look, every day</span></div>
+</section>
+
+<h2 id="tools">Free tools hub</h2>
+<p class="ft-lede">Pick a league and team. Form loads from real results; injuries show their true availability on the current data plan.</p>
+
+<div class="ft-pickers">
+  <label>League
+    <select id="ftLeague">
+      <option value="PL">Premier League</option>
+      <option value="PD">La Liga</option>
+      <option value="SA">Serie A</option>
+      <option value="BL1">Bundesliga</option>
+      <option value="FL1">Ligue 1</option>
+      <option value="ELC">Championship</option>
+    </select>
+  </label>
+  <label>Team
+    <select id="ftTeam"><option value="">Loading teams…</option></select>
+  </label>
+</div>
+
+<div class="ft-tabs" role="tablist" aria-label="Free tool">
+  <button class="ft-tab on" data-tool="form" role="tab">📈 Team form</button>
+  <button class="ft-tab" data-tool="injuries" role="tab">🩹 Injuries</button>
+</div>
+
+<section class="ft-panel" aria-live="polite">
+  <h3 id="ftPanelTitle">📈 Team form</h3>
+  <div id="ftPanelBody"><p class="ft-muted">Pick a team to load real form.</p></div>
+  <div class="ft-cta ft-left"><a class="ft-btn ft-primary" href="/">See prediction for this team →</a></div>
+</section>
+
+<p class="ft-note">Form source: football-data.org finished matches, cached. Injuries: unavailable on the current free data plan — never invented, never scraped.<br>
+18+ · Play responsibly. Analysis to help you decide, never a promise.</p>
+</main>
+<script src="/js/free-tools.js?v=freetools-20270101"></script>
+</body></html>
