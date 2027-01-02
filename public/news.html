@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ProPredict News | Real Football Intelligence</title>
-    <meta name="description" content="AI-written match previews before kickoff and result reports after full time across Europe's top five leagues, from football-data.org fixtures and standings.">
+    <meta name="description" content="Previews before matches and result reports 30-50 minutes after full time across 10 football competitions plus NBA, tennis, UFC, NFL, NHL, MLB and darts from cached real feeds.">
     <link rel="stylesheet" href="styles.css">
     <style>
         :root { --glow-cyan: #00f5ff; --glow-purple: #9c27b0; --ink: #a0b3d9; }
@@ -154,8 +154,8 @@
         <div class="news-header">
             <div class="header-pulse">⚽</div>
             <h1>ProPredict News Desk</h1>
-            <p>Previews before kickoff. Result reports after full time. AI-written from football-data.org fixtures, standings and head-to-head data across Europe's top five leagues — every card names its source and publish time.</p>
-            <span class="live-dot">Top five leagues · Preview = before match · Result = after match</span>
+            <p>Previews before matches. Result reports 30–50 minutes after full time, after a final-statistics check. Football covers 10 competitions; NBA, tennis, UFC, NFL, NHL, MLB and darts publish only when their real cached feed has data — every card names its source and publish time.</p>
+            <span class="live-dot">10 football competitions + other sports · Preview = before · Result = 30–50 min after FT</span>
         </div>
 
         <a href="/" class="back-link">← Back to ProPredict</a>
@@ -165,10 +165,22 @@
             <div class="chip-row" id="category-chips">
                 <span class="chip-row-label">Type</span>
                 <div class="filter-chip active" data-category="">All</div>
-                <div class="filter-chip" data-category="Match Preview">Preview · before match</div>
-                <div class="filter-chip" data-category="Match Report">Result · after match</div>
-                <div class="filter-chip" data-category="League Roundup">Roundups</div>
-                <div class="filter-chip" data-category="Weekly Digest">Digests</div>
+                <div class="filter-chip" data-category="preview">Preview · before match</div>
+                <div class="filter-chip" data-category="result">Result · after match</div>
+                <div class="filter-chip" data-category="roundup">Roundups</div>
+                <div class="filter-chip" data-category="digest">Digests</div>
+            </div>
+            <div class="chip-row" id="sport-chips">
+                <span class="chip-row-label">Sport</span>
+                <div class="filter-chip active" data-sport="">All Sports</div>
+                <div class="filter-chip" data-sport="football">⚽ Football</div>
+                <div class="filter-chip" data-sport="basketball">🏀 NBA</div>
+                <div class="filter-chip" data-sport="tennis">🎾 Tennis</div>
+                <div class="filter-chip" data-sport="mma">🥊 UFC</div>
+                <div class="filter-chip" data-sport="nfl">🏈 NFL</div>
+                <div class="filter-chip" data-sport="nhl">🏒 NHL</div>
+                <div class="filter-chip" data-sport="mlb">⚾ MLB</div>
+                <div class="filter-chip" data-sport="darts">🎯 Darts</div>
             </div>
             <div class="chip-row" id="league-chips">
                 <span class="chip-row-label">League</span>
@@ -203,7 +215,7 @@
     </div>
 
     <script>
-        const state = { page: 1, league: '', category: '', search: '', hasMore: true, loading: false };
+        const state = { page: 1, league: '', category: '', sport: '', search: '', hasMore: true, loading: false };
         let searchTimer = null;
         const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         function published(a) {
@@ -223,7 +235,7 @@
                             ${(a.views || 0) > 0 ? `<span class="views">👁️ ${Number(a.views).toLocaleString()} reads</span>` : ''}
                         </div>
                         <p class="news-card-summary">${esc(a.summary || '')}</p>
-                        <div class="news-card-source"><b>AI-written</b> · Source: ${esc(a.source || 'football-data.org')} fixtures &amp; standings</div>
+                        <div class="news-card-source">${a.aiWritten === false ? '<b>Fact report</b>' : '<b>AI-written</b>'} · Source: ${esc(a.source || 'football-data.org')}</div>
                         <span class="read-more">READ THE FULL ${label === 'Preview' ? 'PREVIEW' : 'REPORT'} →</span>
                     </div>
                 </div>`;
@@ -262,6 +274,7 @@
                 const params = new URLSearchParams({ page: state.page, limit: 12 });
                 if (state.league) params.set('league', state.league);
                 if (state.category) params.set('category', state.category);
+                if (state.sport) params.set('sport', state.sport);
                 if (state.search) params.set('search', state.search);
                 const res = await fetch('/news?' + params);
                 const data = await res.json();
@@ -319,6 +332,14 @@
             loadNews(true);
         };
 
+        document.querySelectorAll('#sport-chips .filter-chip').forEach(chip => {
+            chip.onclick = () => {
+                document.querySelectorAll('#sport-chips .filter-chip').forEach(c => c.classList.remove('active'));
+                chip.classList.add('active');
+                state.sport = chip.dataset.sport || '';
+                loadNews(true);
+            };
+        });
         document.querySelectorAll('#category-chips .filter-chip').forEach(chip => {
             chip.onclick = () => {
                 document.querySelectorAll('#category-chips .filter-chip').forEach(c => c.classList.remove('active'));

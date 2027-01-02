@@ -79,7 +79,12 @@ const LEAGUE_FLAGS = {
   'la liga': '\u{1F1EA}\u{1F1F8}', spain: '\u{1F1EA}\u{1F1F8}',
   'serie a': '\u{1F1EE}\u{1F1F9}', italy: '\u{1F1EE}\u{1F1F9}',
   bundesliga: '\u{1F1E9}\u{1F1EA}', germany: '\u{1F1E9}\u{1F1EA}',
-  'ligue 1': '\u{1F1EB}\u{1F1F7}', france: '\u{1F1EB}\u{1F1F7}'
+  'ligue 1': '\u{1F1EB}\u{1F1F7}', france: '\u{1F1EB}\u{1F1F7}',
+  championship: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}',
+  eredivisie: '\u{1F1F3}\u{1F1F1}', netherlands: '\u{1F1F3}\u{1F1F1}',
+  'primeira liga': '\u{1F1F5}\u{1F1F9}', portugal: '\u{1F1F5}\u{1F1F9}',
+  'brazil serie a': '\u{1F1E7}\u{1F1F7}', brazil: '\u{1F1E7}\u{1F1F7}',
+  'champions league': '\u{1F3C6}', europe: '\u{1F3C6}'
 };
 
 function normalizeLeague(league) {
@@ -126,8 +131,9 @@ function decorateArticle(a) {
     league: normalizeLeague(a.league),
     leagues: Array.isArray(a.leagues) ? a.leagues.map(normalizeLeague) : a.leagues,
     readTime: a.readTime || estimateReadTimeFromContent(a.content),
-    source: a.source || NEWS_SOURCE,
-    aiWritten: a.aiWritten !== false,
+    source: a.source || a.league?.source || a.matchData?.source || NEWS_SOURCE,
+    sport: a.sport || a.league?.sport || a.matchData?.sport || 'football',
+    aiWritten: a.aiWritten !== undefined ? a.aiWritten : !(a.league?.sport && a.league.sport !== 'football'),
     generatedAt: a.generatedAt || null
   };
 }
@@ -139,7 +145,7 @@ function listArticle(a) {
     date: d.date, generatedAt: d.generatedAt, readTime: d.readTime, summary: d.summary,
     league: d.league, leagues: d.leagues, coverImage: d.coverImage, tags: d.tags,
     matchData: d.matchData || null, views: d.views || 0,
-    source: d.source, aiWritten: d.aiWritten
+    source: d.source, aiWritten: d.aiWritten, sport: d.sport
   };
 }
 
@@ -302,7 +308,7 @@ async function addArticle(article) {
 }
 
 /** Get articles with pagination and filtering. */
-async function getArticles({ page = 1, limit = 20, league, category, search } = {}) {
+async function getArticles({ page = 1, limit = 20, league, category, search, sport } = {}) {
   let articles = await loadArticles();
 
   if (league) {
@@ -312,8 +318,26 @@ async function getArticles({ page = 1, limit = 20, league, category, search } = 
       a.leagues?.some(l => l.name.toLowerCase().includes(lq))
     );
   }
+  if (sport) {
+    articles = articles.filter(a => String(a.sport || 'football').toLowerCase() === sport.toLowerCase());
+  }
   if (category) {
-    articles = articles.filter(a => a.category?.toLowerCase().includes(category.toLowerCase()));
+    // Filter by meaning, not exact stored category: Result chip must
+    // match report articles AND result-labelled roundups/digests.
+    const q = category.toLowerCase();
+    const aliases = {
+      'match report': ['report', 'result'], result: ['report', 'result'],
+      'match preview': ['preview'], preview: ['preview'],
+      'league roundup': ['roundup'], roundup: ['roundup'],
+      'weekly digest': ['digest'], digest: ['digest']
+    }[q] || [q];
+    articles = articles.filter(a => {
+      const tags = (a.tags || []).map(t => String(t).toLowerCase());
+      return aliases.includes(String(a.type || '').toLowerCase())
+        || aliases.some(x => String(a.label || '').toLowerCase().includes(x))
+        || aliases.some(x => tags.includes(x))
+        || String(a.category || '').toLowerCase().includes(q);
+    });
   }
   if (search) {
     const q = search.toLowerCase();

@@ -14,6 +14,7 @@
 const cron = require('node-cron');
 const { startMatchUpdater } = require('./newsUpdater');
 const { announceNewArticles } = require('./newsSocial');
+const { collectOtherSportArticles } = require('./newsOtherSports');
 const {
   scanWeeklyMatches,
   selectNewsMatches,
@@ -145,7 +146,7 @@ async function generateNews(opts = {}) {
             summary: generateSummary(digestContent),
             content: digestContent,
             leagues: weeklyData.results.filter(r => r.matchCount > 0).map(r => r.league),
-            tags: ['digest', 'weekly', 'result', ...weeklyData.results.slice(0, 5).map(r => r.league.name.toLowerCase().replace(/\s+/g, '-'))],
+            tags: ['digest', 'weekly', ...(leagueSummaries.some(ls => ls.fixtures.some(isResultMatch)) ? ['result'] : []), ...(leagueSummaries.some(ls => ls.fixtures.some(m => isPreviewMatch(m))) ? ['preview'] : []), ...weeklyData.results.slice(0, 5).map(r => r.league.name.toLowerCase().replace(/\s+/g, '-'))],
             generatedAt: new Date().toISOString(),
             type: 'digest',
             views: 0
@@ -254,6 +255,27 @@ async function generateNews(opts = {}) {
           runReport.errors.push(`Roundup ${leagueData.league.name}: ${err.message}`);
         }
       }
+    }
+
+    // --- ARTICLE TYPE 4: Other sports (cache-only, capped) ---
+    // Zero new upstream calls: reads engine cache only. Empty cache
+    // means that sport is unavailable this run — nothing invented.
+    try {
+      const other = await collectOtherSportArticles({ cap: 3 });
+      for (const article of other.articles) {
+        if (existingSlugs.has(article.slug)) continue;
+        await addArticle({ ...article,
+          date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+          readTime: estimateReadTime(article.content),
+          generatedAt: new Date().toISOString(), views: 0 });
+        existingSlugs.add(article.slug);
+        runReport.articlesGenerated++;
+        console.log(`    ✅ Other-sports ${article.type}: ${article.title}`);
+      }
+      if (other.unavailable.length) console.log(`    Other sports unavailable (empty cache): ${other.unavailable.join(', ')}`);
+    } catch (err) {
+      console.error('  ❌ Other-sports news failed:', err.message);
+      runReport.errors.push(`Other sports: ${err.message}`);
     }
 
     // Update metadata
