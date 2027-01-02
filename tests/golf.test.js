@@ -307,7 +307,7 @@ test("UI wiring: golf sections, make-cut label, no fake $, asset version", () =>
   assert.match(picksJs, /Make Cut · Hole Props/);
   assert.doesNotMatch(picksJs, /Your stake|Potential Return/);
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
-  assert.match(html, /picks\.js\?v=[a-z]+-20261226/); // version bumped per sport PR
+  assert.match(html, /picks\.js\?v=valuefix-20270101/); // version bumped per sport PR
   assert.match(html, /<option value="golf">Golf<\/option>/);
   const comp = fs.readFileSync(path.join(ROOT, "public/js/competition.js"), "utf8");
   assert.match(comp, /addOption\("PGA", "PGA Tour"\)/);

@@ -506,13 +506,10 @@ window.renderValueBets = function renderValueBets() {
     container.innerHTML = '<div style="font-size:12px;color:#8a9bb5;line-height:1.5;">No live bookmaker prices right now — value bets appear only with real odds. Model-fair odds are never passed off as bookmaker prices.</div>';
     return;
   }
-  const valued = priced
-    .map(p => Object.assign({}, p, { edge: p.probability * p.bookOdds - 1 }))
-    .filter(p => p.edge > 0.01)
-    .sort((a, b) => b.edge - a.edge)
-    .slice(0, 3);
+  // Shrunk toward market implied probability; unrealistic raw edges hidden.
+  const valued = window.ppValueBets ? window.ppValueBets(priced, 3) : [];
   if (!valued.length) {
-    container.innerHTML = '<div style="font-size:12px;color:#8a9bb5;line-height:1.5;">No value bets: every priced play is below fair value right now.</div>';
+    container.innerHTML = '<div style="font-size:12px;color:#8a9bb5;line-height:1.5;">No value bets: no priced play clears fair value after shrinking the model toward the market. Unrealistic edges are hidden, not advertised.</div>';
     return;
   }
   container.innerHTML = valued.map(v => {
@@ -520,7 +517,7 @@ window.renderValueBets = function renderValueBets() {
     return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#c5d1eb;">
       <span>${ppEsc(v.homeTeam)} v ${ppEsc(v.awayTeam)} — ${ppEsc(v.market)} @ ${v.bookOdds.toFixed(2)}<br>
       <span style="color:#8a9bb5;">${ppEsc(ko.date)}</span></span>
-      <span style="color:#22c55e;font-weight:700;">+${(v.edge * 100).toFixed(1)}%</span></div>`;
+      <span style="color:#22c55e;font-weight:700;">+${(v.displayEdge * 100).toFixed(1)}%</span></div>`;
   }).join('');
 };
 

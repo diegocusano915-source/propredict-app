@@ -294,7 +294,7 @@ test("UI wiring: rugby sections, try-scorer label, no fake $, asset version", ()
   assert.match(competitionJs, /addOption\("PREMIERSHIP"/);
   assert.match(competitionJs, /addOption\("NRL"/);
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
-  assert.match(html, /picks\.js\?v=[a-z]+-20261226/);
+  assert.match(html, /picks\.js\?v=valuefix-20270101/);
   assert.match(html, /<option value="rugbyunion">Rugby Union<\/option>/);
   assert.match(html, /<option value="rugbyleague">Rugby League<\/option>/);
   const server = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
