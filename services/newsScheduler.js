@@ -28,7 +28,11 @@ const {
   generateMultiLeagueDigest,
   generateSummary,
   estimateReadTime,
-  generateSlug
+  generateSlug,
+  isPreviewMatch,
+  isResultMatch,
+  buildRoundupHeadline,
+  buildDigestHeadline
 } = require('./newsContentGenerator');
 const {
   addArticle,
@@ -134,14 +138,14 @@ async function generateNews(opts = {}) {
         if (!existingSlugs.has(digestSlug)) {
           const article = {
             slug: digestSlug,
-            title: `Weekend Football Digest: Results & Standings Across Europe's Top Leagues`,
+            title: buildDigestHeadline(leagueSummaries),
             category: 'Weekly Digest',
             date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
             readTime: estimateReadTime(digestContent),
             summary: generateSummary(digestContent),
             content: digestContent,
             leagues: weeklyData.results.filter(r => r.matchCount > 0).map(r => r.league),
-            tags: ['digest', 'weekly', 'results', ...weeklyData.results.slice(0, 5).map(r => r.league.name.toLowerCase().replace(/\s+/g, '-'))],
+            tags: ['digest', 'weekly', 'result', ...weeklyData.results.slice(0, 5).map(r => r.league.name.toLowerCase().replace(/\s+/g, '-'))],
             generatedAt: new Date().toISOString(),
             type: 'digest',
             views: 0
@@ -159,9 +163,8 @@ async function generateNews(opts = {}) {
     // --- ARTICLE TYPE 2: Individual Match Previews (2-3 PL + others) ---
     // Generated on Wednesday and Friday
     if (manual || dayOfWeek === 3 || dayOfWeek === 5) {
-      const previewMatches = enrichedMatches
-        .filter(m => ['NS', '1H', 'HT', '2H'].includes(m.status))
-        .slice(0, 6);
+      // Previews are before kickoff only: scheduled (NS) and still in future.
+      const previewMatches = enrichedMatches.filter(m => isPreviewMatch(m)).slice(0, 6);
 
       for (const match of previewMatches) {
         console.log(`  \U0001f3ae Generating preview: ${match.homeTeam.name} vs ${match.awayTeam.name}`);
@@ -228,14 +231,16 @@ async function generateNews(opts = {}) {
           if (!existingSlugs.has(slug)) {
             const article = {
               slug,
-              title: `${leagueData.league.name} Roundup: Results, Standings & Key Storylines`,
+              title: buildRoundupHeadline(leagueData.league, leagueData.fixtures, context.standings),
               category: 'League Roundup',
               date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
               readTime: estimateReadTime(content),
               summary: generateSummary(content),
               content,
               league: leagueData.league,
-              tags: ['roundup', leagueData.league.name.toLowerCase().replace(/\s+/g, '-'), 'standings'],
+              tags: ['roundup', leagueData.league.name.toLowerCase().replace(/\s+/g, '-'), 'standings',
+                     ...(leagueData.fixtures.some(isResultMatch) ? ['result'] : []),
+                     ...(leagueData.fixtures.some(m => isPreviewMatch(m)) ? ['preview'] : [])],
               generatedAt: new Date().toISOString(),
               type: 'roundup',
               views: 0

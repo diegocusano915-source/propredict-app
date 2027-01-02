@@ -13,8 +13,8 @@
  *   - Silent no-ops when no new results exist
  */
 
-const { addArticle, loadArticles, generateSlug, generateSummary, estimateReadTime, loadCoveredMatchIds, saveCoveredMatchIds } = require('./newsStorage');
-const { generateMatchReport } = require('./newsContentGenerator');
+const { addArticle, loadArticles, loadCoveredMatchIds, saveCoveredMatchIds } = require('./newsStorage');
+const { generateMatchReport, generateSlug, generateSummary, estimateReadTime, isResultMatch } = require('./newsContentGenerator');
 const { LEAGUES, getRecentFixtures, getStandings } = require('./newsDataService');
 const { announceNewArticles } = require('./newsSocial');
 
@@ -48,7 +48,7 @@ async function checkForPlayedMatches() {
       let finished = [];
       try {
         finished = (await getRecentFixtures(league.code))
-          .filter(m => m.status === 'FT' && !covered.has(String(m.id)))
+          .filter(m => isResultMatch(m) && !covered.has(String(m.id)))
           .filter(m => {
             // Only FRESH results (last 36h) — older finished matches are the
             // weekly digest's job, not the live updater's
@@ -63,8 +63,7 @@ async function checkForPlayedMatches() {
       // Most recent result first; one report per run per league
       const match = finished.sort((a, b) => new Date(b.date) - new Date(a.date))[0];
       const slug = generateSlug(`${match.homeTeam.name} vs ${match.awayTeam.name} Report`);
-      covered.add(String(match.id));
-      if (existingSlugs.has(slug)) { await saveCoveredMatchIds(covered); continue; }
+      if (existingSlugs.has(slug)) { covered.add(String(match.id)); await saveCoveredMatchIds(covered); continue; }
 
       try {
         let standings = [];
@@ -94,6 +93,7 @@ async function checkForPlayedMatches() {
           type: 'report',
           views: 0
         });
+        covered.add(String(match.id)); // only after a report exists; failures retry next run
         produced++;
         console.log(`\u26A1 Match updater: published report — ${match.homeTeam.name} ${match.goals.home}-${match.goals.away} ${match.awayTeam.name} (${league.name})`);
         try { await announceNewArticles(); } catch (_) {}

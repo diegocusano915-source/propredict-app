@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ProPredict News | Real Football Intelligence</title>
-    <meta name="description" content="Real football news from 20+ leagues: match previews, post-match reports and weekly digests, generated from live fixture and standings data.">
+    <meta name="description" content="AI-written match previews before kickoff and result reports after full time across Europe's top five leagues, from football-data.org fixtures and standings.">
     <link rel="stylesheet" href="styles.css">
     <style>
         :root { --glow-cyan: #00f5ff; --glow-purple: #9c27b0; --ink: #a0b3d9; }
@@ -117,6 +117,8 @@
         .news-card-meta { color: #5d6f95; font-size: 0.78rem; display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
         .news-card-meta .views { color: #7ff0c5; font-weight: 600; }
         .news-card-summary { color: var(--ink); font-size: 0.92rem; line-height: 1.65; flex: 1; }
+        .news-card-source { margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.07); color:#8fa5cc; font-size:0.78rem; line-height:1.6; }
+        .news-card-source b { color:#f5c542; }
         .read-more { display: inline-block; margin-top: 16px; color: var(--glow-cyan); font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em; }
         .news-card:hover .read-more { text-shadow: 0 0 16px rgba(0,245,255,0.6); }
 
@@ -152,14 +154,22 @@
         <div class="news-header">
             <div class="header-pulse">⚽</div>
             <h1>ProPredict News Desk</h1>
-            <p>Real football intelligence — every article is written from live match data across 20+ leagues: real scores, real standings, real head-to-head records. Zero fabrication, zero filler.</p>
-            <span class="live-dot">Auto-published from real fixtures 3–4× weekly</span>
+            <p>Previews before kickoff. Result reports after full time. AI-written from football-data.org fixtures, standings and head-to-head data across Europe's top five leagues — every card names its source and publish time.</p>
+            <span class="live-dot">Top five leagues · Preview = before match · Result = after match</span>
         </div>
 
         <a href="/" class="back-link">← Back to ProPredict</a>
 
         <div class="filter-bar">
             <input type="text" class="search-box" id="news-search" placeholder="Search articles, teams, leagues…" />
+            <div class="chip-row" id="category-chips">
+                <span class="chip-row-label">Type</span>
+                <div class="filter-chip active" data-category="">All</div>
+                <div class="filter-chip" data-category="Match Preview">Preview · before match</div>
+                <div class="filter-chip" data-category="Match Report">Result · after match</div>
+                <div class="filter-chip" data-category="League Roundup">Roundups</div>
+                <div class="filter-chip" data-category="Weekly Digest">Digests</div>
+            </div>
             <div class="chip-row" id="league-chips">
                 <span class="chip-row-label">League</span>
                 <div class="filter-chip active" data-league="">All Leagues</div>
@@ -193,22 +203,28 @@
     </div>
 
     <script>
-        const state = { page: 1, league: '', search: '', hasMore: true, loading: false };
+        const state = { page: 1, league: '', category: '', search: '', hasMore: true, loading: false };
         let searchTimer = null;
-
+        const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        function published(a) {
+            const d = a.generatedAt ? new Date(a.generatedAt) : null;
+            return d && !isNaN(d) ? 'Published ' + d.toLocaleString(undefined, { year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short' }) : (a.date || '');
+        }
         function cardHTML(a) {
+            const label = a.label || a.category || 'News';
             return `
-                <div class="news-card" onclick="window.location.href='/article/${a.slug}'">
+                <div class="news-card" onclick="window.location.href='/article/${encodeURIComponent(a.slug)}'">
                     <div class="news-card-body">
-                        <span class="news-card-league">${a.league?.flag || '⚽'} ${a.league?.name || 'Football'}</span>
-                        <h2>${a.title}</h2>
+                        <span class="news-card-league">${esc(a.league?.flag || '⚽')} ${esc(a.league?.name || 'Football')} · ${esc(label)}</span>
+                        <h2>${esc(a.title)}</h2>
                         <div class="news-card-meta">
-                            <span>📅 ${a.date}</span>
-                            <span>⏱️ ${a.readTime || '5 min'}</span>
-                            <span class="views">👁️ ${(a.views || 0).toLocaleString()} reads</span>
+                            <span>📅 ${esc(published(a))}</span>
+                            ${a.readTime ? `<span>⏱️ ${esc(a.readTime)}</span>` : ''}
+                            ${(a.views || 0) > 0 ? `<span class="views">👁️ ${Number(a.views).toLocaleString()} reads</span>` : ''}
                         </div>
-                        <p class="news-card-summary">${a.summary || ''}</p>
-                        <span class="read-more">READ THE FULL REPORT →</span>
+                        <p class="news-card-summary">${esc(a.summary || '')}</p>
+                        <div class="news-card-source"><b>AI-written</b> · Source: ${esc(a.source || 'football-data.org')} fixtures &amp; standings</div>
+                        <span class="read-more">READ THE FULL ${label === 'Preview' ? 'PREVIEW' : 'REPORT'} →</span>
                     </div>
                 </div>`;
         }
@@ -222,7 +238,7 @@
             if (reset) {
                 state.page = 1;
                 state.hasMore = true;
-                container.innerHTML = '<div class="news-loading" aria-label="Loading news">
+                container.innerHTML = `<div class="news-loading" aria-label="Loading news">
               <style>
                 .news-skeleton{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;grid-column:1/-1}
                 .sk-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);border-radius:14px;overflow:hidden}
@@ -239,12 +255,13 @@
                 <div class="sk-card"><div class="sk-img"></div><div class="sk-line w90"></div><div class="sk-line w60"></div><div class="sk-line w40"></div></div>
                 <div class="sk-card"><div class="sk-img"></div><div class="sk-line w90"></div><div class="sk-line w60"></div><div class="sk-line w40"></div></div>
               </div>
-            </div>';
+            </div>`;
             }
 
             try {
                 const params = new URLSearchParams({ page: state.page, limit: 12 });
                 if (state.league) params.set('league', state.league);
+                if (state.category) params.set('category', state.category);
                 if (state.search) params.set('search', state.search);
                 const res = await fetch('/news?' + params);
                 const data = await res.json();
@@ -256,7 +273,7 @@
                     state.hasMore = false;
                 } else {
                     container.insertAdjacentHTML('beforeend', articles.map(cardHTML).join(''));
-                    state.hasMore = state.page < (data.pagination?.totalPages || 1);
+                    state.hasMore = state.page < (data.pagination?.pages || data.pagination?.totalPages || 1);
                 }
                 loadMore.disabled = !state.hasMore;
                 loadMore.textContent = state.hasMore ? 'LOAD MORE REPORTS' : 'END OF THE WIRE';
@@ -302,6 +319,14 @@
             loadNews(true);
         };
 
+        document.querySelectorAll('#category-chips .filter-chip').forEach(chip => {
+            chip.onclick = () => {
+                document.querySelectorAll('#category-chips .filter-chip').forEach(c => c.classList.remove('active'));
+                chip.classList.add('active');
+                state.category = chip.dataset.category || '';
+                loadNews(true);
+            };
+        });
         loadLeagueChips();
         loadNews(true);
     </script>

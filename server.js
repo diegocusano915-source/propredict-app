@@ -231,6 +231,12 @@ app.use(express.json());
 app.get("/api/launch-countdown", (req, res) => { res.setHeader("Cache-Control", "no-store"); res.json(launchCountdown()); });
 // Never serve stale HTML/assets after a deploy: no-store everywhere + no ETag revalidation games.
 app.use((req, res, next) => { if (req.path === "/" || req.path.endsWith(".html")) { res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private"); res.setHeader("Pragma", "no-cache"); res.setHeader("Expires", "0"); } next(); });
+// One news surface: old blog URLs land on the News Desk / canonical article.
+app.get(["/blog", "/blog.html"], (req, res) => res.redirect(301, "/news.html"));
+app.get("/blog-post.html", (req, res) => {
+  const slug = String(req.query.slug || "");
+  return res.redirect(301, slug ? `/article/${encodeURIComponent(slug)}` : "/news.html");
+});
 app.use(express.static(path.join(__dirname, "public"), { etag: false, lastModified: false, setHeaders: (res, path) => { res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private'); res.setHeader('Pragma', 'no-cache'); res.setHeader('Expires', '0'); res.setHeader('X-Content-Type-Options', 'nosniff'); } }));
 
 /* ===========================
@@ -1229,11 +1235,11 @@ function xmlEscape(s) {
 
 app.get('/sitemap.xml', async (req, res) => {
   try {
-    const staticPages = ['', '/news.html', '/blog.html', '/about.html', '/contact.html', '/faq.html', '/pricing.html'];
+    const staticPages = ['', '/news.html', '/about.html', '/contact.html', '/faq.html', '/pricing.html'];
     const articles = await loadArticles();
     const urls = [
       ...staticPages.map(u => `  <url><loc>${xmlEscape(SITE_URL + u)}</loc><changefreq>${u === '' ? 'daily' : 'weekly'}</changefreq><priority>${u === '' ? '1.0' : '0.7'}</priority></url>`),
-      ...articles.map(a => `  <url><loc>${xmlEscape(`${SITE_URL}/news-article.html?slug=${a.slug}`)}</loc><lastmod>${xmlEscape((a.generatedAt || new Date().toISOString()).substring(0, 10))}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>`)
+      ...articles.map(a => `  <url><loc>${xmlEscape(`${SITE_URL}/article/${encodeURIComponent(a.slug)}`)}</loc><lastmod>${xmlEscape((a.generatedAt || new Date().toISOString()).substring(0, 10))}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>`)
     ].join('\n');
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`);
   } catch (e) { res.status(500).end(); }
@@ -1250,8 +1256,8 @@ app.get('/feed.xml', async (req, res) => {
     const articles = (await loadArticles()).slice(0, 30);
     const items = articles.map(a => `  <item>
     <title>${xmlEscape(a.title)}</title>
-    <link>${xmlEscape(`${SITE_URL}/news-article.html?slug=${a.slug}`)}</link>
-    <guid isPermaLink="true">${xmlEscape(`${SITE_URL}/news-article.html?slug=${a.slug}`)}</guid>
+    <link>${xmlEscape(`${SITE_URL}/article/${encodeURIComponent(a.slug)}`)}</link>
+    <guid isPermaLink="true">${xmlEscape(`${SITE_URL}/article/${encodeURIComponent(a.slug)}`)}</guid>
     <pubDate>${new Date(a.generatedAt || Date.now()).toUTCString()}</pubDate>
     <description>${xmlEscape(a.summary || '')}</description>
     <category>${xmlEscape(a.category || 'Football')}</category>
@@ -1259,7 +1265,7 @@ app.get('/feed.xml', async (req, res) => {
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel>
   <title>ProPredict News Desk</title>
   <link>${SITE_URL}/news.html</link>
-  <description>Real football intelligence — AI-written reports from live match data across 20+ leagues. Real scores, real standings, zero fabrication.</description>
+  <description>AI-written previews and result reports from football-data.org fixtures and standings across Europe's top five leagues.</description>
   <language>en</language>
 ${items}
 </channel></rss>`);
@@ -1305,6 +1311,19 @@ app.get("/news/available-leagues", async (req, res) => {
   res.json({ leagues: LEAGUES.map(l => ({ id: l.id, name: l.name, country: l.country, flag: l.flag, priority: l.priority })) });
 });
 
+app.get("/news/meta", async (req, res) => {
+  try {
+    const meta = await loadMeta();
+    res.json({
+      ...meta,
+      schedulerActive: !!(process.env.FOOTBALL_DATA_KEY && process.env.OPENROUTER_API_KEY),
+      supportedLeagues: LEAGUES.length
+    });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to load news metadata" });
+  }
+});
+
 app.get("/news/:slug", async (req, res) => {
   try {
     const article = await getArticle(req.params.slug);
@@ -1328,23 +1347,6 @@ app.post("/news/generate", authenticateToken, requireAdmin, triggerLimiter, asyn
   }
 });
 
-app.get("/news/meta", async (req, res) => {
-  try {
-    const meta = await loadMeta();
-    res.json({
-      ...meta,
-      schedulerActive: !!(process.env.FOOTBALL_DATA_KEY && process.env.OPENROUTER_API_KEY),
-      supportedLeagues: LEAGUES.length
-    });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to load news metadata" });
-  }
-});
-
-app.get("/blog", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "blog.html"));
-});
-
 /* ================= SEO: robots, sitemap, crawlable articles ================= */
 
 app.get("/robots.txt", (req, res) => {
@@ -1363,7 +1365,7 @@ app.get("/sitemap.xml", async (req, res) => {
   try {
     const BASE = "https://propredict-app.onrender.com";
     const staticPages = [
-      "", "/news", "/blog", "/tips", "/pricing", "/about", "/contact",
+      "", "/news.html", "/tips", "/pricing", "/about", "/contact",
       "/faq", "/affiliates", "/careers",
       "/privacy", "/terms", "/disclaimer", "/no-guarantee",
       "/cookie-policy", "/accessibility"
@@ -1440,7 +1442,7 @@ async function catchUpNews(reason) {
     if (lastCatchUpDay === today) return; // one catch-up per day, no doubles
     const result = await getArticles({ page: 1, limit: 1 });
     const newest = result && result.articles && result.articles[0];
-    const lastDate = newest ? new Date(newest.date || newest.created_at || 0).getTime() : 0;
+    const lastDate = newest ? new Date(newest.generatedAt || newest.date || newest.created_at || 0).getTime() : 0;
     const hoursSince = (Date.now() - lastDate) / 3600000;
     if (hoursSince > 20) {
       lastCatchUpDay = today;

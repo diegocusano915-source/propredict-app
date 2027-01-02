@@ -1,7 +1,7 @@
 /**
  * ProPredict AI News Content Generator
  * Uses OpenRouter to generate professional sports news articles
- * from REAL match data. No fake content.
+ * from REAL match data. AI-written; source data is named in the product.
  * 
  * Required env vars:
  *   OPENROUTER_API_KEY - OpenRouter API key
@@ -41,7 +41,7 @@ async function callAI(prompt, retries = 2) {
             { role: 'user', content: prompt }
           ],
           max_tokens: 6000,
-          temperature: 0.7
+          temperature: 0.4
         }, {
           headers: {
             'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
@@ -288,13 +288,44 @@ function generateSlug(title) {
     .substring(0, 80) + '-' + Date.now().toString(36);
 }
 
+function isPreviewMatch(match, now = Date.now()) {
+  return !!match && match.status === 'NS' && new Date(match.date).getTime() > now;
+}
+function isResultMatch(match) {
+  return !!match && ['FT', 'AET', 'PEN'].includes(match.status)
+    && match.goals && match.goals.home != null && match.goals.away != null;
+}
+function topResult(fixtures) {
+  return (fixtures || []).filter(isResultMatch)
+    .sort((a, b) => (Math.abs(b.goals.home - b.goals.away) - Math.abs(a.goals.home - a.goals.away))
+      || ((b.goals.home + b.goals.away) - (a.goals.home + a.goals.away)))[0] || null;
+}
+function buildRoundupHeadline(league, fixtures, standings) {
+  const result = topResult(fixtures);
+  if (result) return `${league.name} Results: ${result.homeTeam.name} ${result.goals.home}-${result.goals.away} ${result.awayTeam.name} Headlines the Roundup`;
+  const next = (fixtures || []).filter(m => isPreviewMatch(m)).sort((a,b)=>new Date(a.date)-new Date(b.date))[0];
+  if (next) return `${league.name} Preview: ${next.homeTeam.name} vs ${next.awayTeam.name} Leads the Fixtures`;
+  if (standings && standings[0]) return `${league.name} Roundup: ${standings[0].team} Top the Table on ${standings[0].points} Points`;
+  return `${league.name} Roundup: Fixtures, Standings & Key Storylines`;
+}
+function buildDigestHeadline(leagueSummaries) {
+  for (const ls of leagueSummaries || []) {
+    const result = topResult(ls.fixtures);
+    if (result) return `Weekend Football Digest: ${result.homeTeam.name} ${result.goals.home}-${result.goals.away} ${result.awayTeam.name} and the Top-Five League Results`;
+  }
+  return `Weekend Football Digest: Results & Standings Across Europe's Top Five Leagues`;
+}
+
 module.exports = {
   generateMatchPreview,
   generateMatchReport,
-  generateMatchPreview,
   generateWeeklyRoundup,
   generateMultiLeagueDigest,
   generateSummary,
   estimateReadTime,
-  generateSlug
+  generateSlug,
+  isPreviewMatch,
+  isResultMatch,
+  buildRoundupHeadline,
+  buildDigestHeadline
 };

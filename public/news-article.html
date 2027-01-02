@@ -262,7 +262,9 @@
 
         async function loadArticle() {
             const container = document.getElementById('article-container');
-            const slug = new URLSearchParams(window.location.search).get('slug');
+            const pathSlug = window.location.pathname.startsWith('/article/')
+                ? decodeURIComponent(window.location.pathname.slice('/article/'.length)) : '';
+            const slug = pathSlug || new URLSearchParams(window.location.search).get('slug');
             if (!slug) { container.innerHTML = '<div class="blog-error">No article specified.</div>'; return; }
 
             try {
@@ -279,19 +281,19 @@
                 container.innerHTML = `
                     <article class="article-card">
                         <header>
-                            <span class="league-badge">${a.league?.flag || '⚽'} ${a.league?.name || 'Football'} · ${a.category || 'News'}</span>
+                            <span class="league-badge">${a.league?.flag || '⚽'} ${a.league?.name || 'Football'} · ${a.label || a.category || 'News'}${a.label === 'Preview' ? ' · before match' : a.label === 'Result' ? ' · after match' : ''}</span>
                             <h1 class="article-title">${a.title}</h1>
                             ${scoreStrip(a)}
                             <div class="article-meta">
-                                <span>📅 ${a.date}</span>
-                                <span>⏱️ ${a.readTime || '5 min'}</span>
-                                <span class="views-pill">👁️ ${(a.views || 0).toLocaleString()} real reads</span>
-                                <span class="real-data-pill">Built from real match data</span>
+                                <span>📅 ${a.generatedAt ? 'Published ' + new Date(a.generatedAt).toLocaleString(undefined, { year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short' }) : a.date}</span>
+                                ${a.readTime ? `<span>⏱️ ${a.readTime}</span>` : ''}
+                                ${(a.views || 0) > 0 ? `<span class="views-pill">👁️ ${Number(a.views).toLocaleString()} real reads</span>` : ''}
+                                <span class="real-data-pill">AI-written · Source: ${a.source || 'football-data.org'}</span>
                             </div>
                         </header>
                         <div class="article-content">${a.content}</div>
                         <footer class="article-footer">
-                            <p class="honesty-note">This report was generated from live football-data.org feeds — real scores, real standings. Read counts are actual page loads; nothing on this page is inflated.</p>
+                            <p class="honesty-note">This article was AI-written from football-data.org fixture, standings and head-to-head data. Preview = published before the match; Result = after full time. Read counts are actual page loads.</p>
                             ${shareRow(a)}
                             <a class="back-to-news" href="/news.html">MORE REPORTS →</a>
                         </footer>
@@ -304,10 +306,10 @@
                     if (related.length > 0) {
                         document.getElementById('related-wrap').style.display = 'block';
                         document.getElementById('related-grid').innerHTML = related.map(x => `
-                            <div class="related-card" onclick="window.location.href='/article/${x.slug}'">
+                            <div class="related-card" onclick="window.location.href='/article/${encodeURIComponent(x.slug)}'">
                                 <span class="rcat">${x.league?.flag || ''} ${x.league?.name || ''}</span>
                                 <div class="rtitle">${x.title}</div>
-                                <div class="rmeta">📅 ${x.date} · ⏱️ ${x.readTime || '5 min'}</div>
+                                <div class="rmeta">${x.label || x.category || 'News'} · 📅 ${x.generatedAt ? new Date(x.generatedAt).toLocaleDateString(undefined, { year:'numeric', month:'short', day:'numeric' }) : x.date}${x.readTime ? ' · ⏱️ ' + x.readTime : ''}<br>AI-written · Source: ${x.source || 'football-data.org'}</div>
                             </div>
                         `).join('');
                     }

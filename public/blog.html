@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ProPredict News | Live Football Coverage Across 20+ Leagues</title>
+    <title>ProPredict News | Previews and Results Across the Top Five Leagues</title>
     <meta name="description" content="Guides and strategy from the ProPredict team: bankroll management, odds reading and how to use probability intelligence responsibly.">
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="styles.css">
@@ -322,11 +322,11 @@
     <!-- Hero -->
     <div class="news-hero">
         <h1>Football News Hub</h1>
-        <p>AI-curated match previews, weekly roundups, and real-time analysis across 20+ leagues. Powered by real data, written by intelligence.</p>
+        <p>AI-written match previews before kickoff and result reports after full time across Europe's top five leagues, from football-data.org data.</p>
         <div class="news-hero-stats">
-            <div class="news-hero-stat"><div class="num">20+</div><div class="label">Leagues</div></div>
+            <div class="news-hero-stat"><div class="num">5</div><div class="label">Leagues</div></div>
             <div class="news-hero-stat"><div class="num">3-4x</div><div class="label">Per Week</div></div>
-            <div class="news-hero-stat"><div class="num">100%</div><div class="label">Real Data</div></div>
+            <div class="news-hero-stat"><div class="num">AI</div><div class="label">Written · source named</div></div>
         </div>
     </div>
     
@@ -366,7 +366,7 @@
     
     <!-- Footer -->
     <div class="news-footer">
-        <p>ProPredict News — Real data, real teams, real standings. No fake content.</p>
+        <p>ProPredict News — AI-written from football-data.org data; source and publish time on every card.</p>
         <p style="margin-top:8px"><a href="/">Back to ProPredict</a></p>
     </div>
     
@@ -512,7 +512,7 @@
                 
                 if (meta.schedulerActive) {
                     dot.className = 'status-dot active';
-                    text.textContent = `Scheduler active — 20 leagues covered`;
+                    text.textContent = `Scheduler active — 5 leagues covered`;
                     if (meta.lastRun) {
                         const lastRun = new Date(meta.lastRun).toLocaleString();
                         text.textContent += ` — Last run: ${lastRun} (${meta.totalArticlesGenerated || 0} articles generated)`;

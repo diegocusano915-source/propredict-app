@@ -30,7 +30,7 @@ function stripHtml(html) {
 
 /** Telegram message: punchy headline + first lines of the summary + link */
 function buildMessage(a, siteUrl) {
-  const url = `${siteUrl}/news-article.html?slug=${a.slug}`;
+  const url = `${siteUrl}/article/${encodeURIComponent(a.slug)}`;
   const flag = a.league?.flag || '\u26BD';
   const league = a.league?.name || 'Football';
   const teaser = stripHtml(a.summary).substring(0, 160);
@@ -39,7 +39,7 @@ function buildMessage(a, siteUrl) {
     `${league} \u00b7 ${a.category || 'News'} \u00b7 ${a.readTime || '5 min'}\n\n` +
     `${teaser}${teaser.length >= 160 ? '\u2026' : ''}\n\n` +
     `\u{1F517} ${url}\n\n` +
-    `_Real match data. Real scores. Zero fabrication._`
+    `_AI-written from football-data.org match data._`
   );
 }
 

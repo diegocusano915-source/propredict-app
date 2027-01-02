@@ -70,6 +70,79 @@ function ensureSchema() {
   return schemaReady;
 }
 
+// ---------- article decoration (honest cards) ----------
+
+const NEWS_SOURCE = 'football-data.org';
+const LEAGUE_FLAGS = {
+  'premier league': '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}',
+  england: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}',
+  'la liga': '\u{1F1EA}\u{1F1F8}', spain: '\u{1F1EA}\u{1F1F8}',
+  'serie a': '\u{1F1EE}\u{1F1F9}', italy: '\u{1F1EE}\u{1F1F9}',
+  bundesliga: '\u{1F1E9}\u{1F1EA}', germany: '\u{1F1E9}\u{1F1EA}',
+  'ligue 1': '\u{1F1EB}\u{1F1F7}', france: '\u{1F1EB}\u{1F1F7}'
+};
+
+function normalizeLeague(league) {
+  if (!league || typeof league !== 'object') return league || null;
+  const key = String(league.name || league.country || '').trim().toLowerCase();
+  const countryKey = String(league.country || '').trim().toLowerCase();
+  return { ...league, flag: LEAGUE_FLAGS[key] || LEAGUE_FLAGS[countryKey] || league.flag || '\u26BD' };
+}
+
+function articleType(a) {
+  if (a.type) return a.type;
+  const c = String(a.category || '').toLowerCase();
+  if (c.includes('preview')) return 'preview';
+  if (c.includes('report') || c.includes('result')) return 'report';
+  if (c.includes('roundup')) return 'roundup';
+  if (c.includes('digest')) return 'digest';
+  return 'news';
+}
+
+function articleLabel(a) {
+  const type = articleType(a);
+  if (type === 'preview') return 'Preview';
+  if (type === 'report') return 'Result';
+  const tags = (a.tags || []).map(t => String(t).toLowerCase());
+  if (type === 'roundup' || type === 'digest') {
+    if (tags.includes('preview') && tags.includes('result')) return 'Results & Preview';
+    if (tags.includes('preview')) return 'Preview';
+    return 'Results';
+  }
+  return a.category || 'News';
+}
+
+function estimateReadTimeFromContent(content) {
+  const words = String(content || '').replace(/<[^>]*>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
+  return words ? `${Math.max(1, Math.ceil(words / 200))} min read` : null;
+}
+
+function decorateArticle(a) {
+  if (!a) return a;
+  return {
+    ...a,
+    type: articleType(a),
+    label: articleLabel(a),
+    league: normalizeLeague(a.league),
+    leagues: Array.isArray(a.leagues) ? a.leagues.map(normalizeLeague) : a.leagues,
+    readTime: a.readTime || estimateReadTimeFromContent(a.content),
+    source: a.source || NEWS_SOURCE,
+    aiWritten: a.aiWritten !== false,
+    generatedAt: a.generatedAt || null
+  };
+}
+
+function listArticle(a) {
+  const d = decorateArticle(a);
+  return {
+    slug: d.slug, title: d.title, category: d.category, type: d.type, label: d.label,
+    date: d.date, generatedAt: d.generatedAt, readTime: d.readTime, summary: d.summary,
+    league: d.league, leagues: d.leagues, coverImage: d.coverImage, tags: d.tags,
+    matchData: d.matchData || null, views: d.views || 0,
+    source: d.source, aiWritten: d.aiWritten
+  };
+}
+
 // ---------- row <-> article mapping ----------
 
 function rowToArticle(r) {
@@ -149,10 +222,10 @@ function fileSave(articles) {
 
 /** Load all articles, newest first. */
 async function loadArticles() {
-  if (!USE_DB) return fileLoad();
+  if (!USE_DB) return fileLoad().map(decorateArticle);
   await ensureSchema();
   const res = await pool.query('SELECT * FROM news_articles ORDER BY seq DESC');
-  return res.rows.map(rowToArticle);
+  return res.rows.map(r => decorateArticle(rowToArticle(r)));
 }
 
 /** Save the full list (replace-all) — file mode + migrations. */
@@ -255,29 +328,17 @@ async function getArticles({ page = 1, limit = 20, league, category, search } = 
   const paged = articles.slice(start, start + limit);
 
   return {
-    articles: paged.map(a => ({
-      slug: a.slug,
-      title: a.title,
-      category: a.category,
-      date: a.date,
-      readTime: a.readTime,
-      summary: a.summary,
-      league: a.league,
-      leagues: a.leagues,
-      coverImage: a.coverImage,
-      tags: a.tags,
-      views: a.views || 0
-    })),
+    articles: paged.map(listArticle),
     pagination: { page, limit, total, pages: Math.ceil(total / limit) }
   };
 }
 
 /** Get a single article by slug. */
 async function getArticle(slug) {
-  if (!USE_DB) return fileLoad().find(a => a.slug === slug) || null;
+  if (!USE_DB) { const found = fileLoad().find(a => a.slug === slug); return found ? decorateArticle(found) : null; }
   await ensureSchema();
   const res = await pool.query('SELECT * FROM news_articles WHERE slug = $1', [slug]);
-  return res.rows[0] ? rowToArticle(res.rows[0]) : null;
+  return res.rows[0] ? decorateArticle(rowToArticle(res.rows[0])) : null;
 }
 
 /** Increment view count (real reads only). */
@@ -319,18 +380,7 @@ async function deleteArticle(slug) {
 /** Get recent articles for the homepage feed. */
 async function getRecentArticles(count = 6) {
   const articles = await loadArticles();
-  return articles.slice(0, count).map(a => ({
-    slug: a.slug,
-    title: a.title,
-    category: a.category,
-    date: a.date,
-    readTime: a.readTime,
-    summary: a.summary,
-    league: a.league,
-    leagues: a.leagues,
-    tags: a.tags,
-    views: a.views || 0
-  }));
+  return articles.slice(0, count).map(listArticle);
 }
 
 /** Get all unique leagues that have articles. */
@@ -340,14 +390,14 @@ async function getActiveLeagues() {
   for (const a of articles) {
     if (a.league) {
       if (!leaguesMap.has(a.league.name)) {
-        leaguesMap.set(a.league.name, { name: a.league.name, country: a.league.country, flag: a.league.flag, count: 0 });
+        leaguesMap.set(a.league.name, { name: a.league.name, country: a.league.country, flag: normalizeLeague(a.league).flag, count: 0 });
       }
       leaguesMap.get(a.league.name).count++;
     }
     if (a.leagues) {
       for (const l of a.leagues) {
         if (!leaguesMap.has(l.name)) {
-          leaguesMap.set(l.name, { name: l.name, country: l.country, flag: l.flag, count: 0 });
+          leaguesMap.set(l.name, { name: l.name, country: l.country, flag: normalizeLeague(l).flag, count: 0 });
         }
         leaguesMap.get(l.name).count++;
       }
@@ -404,5 +454,10 @@ module.exports = {
   getRecentArticles,
   getActiveLeagues,
   loadCoveredMatchIds,
-  saveCoveredMatchIds
+  saveCoveredMatchIds,
+  decorateArticle,
+  listArticle,
+  normalizeLeague,
+  articleLabel,
+  NEWS_SOURCE
 };
