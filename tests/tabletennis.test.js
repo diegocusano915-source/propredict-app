@@ -317,7 +317,7 @@ test("UI wiring: table tennis sections, unavailable labels, no fake $, asset ver
   assert.match(comp, /addOption\("MS", "Men's Singles \(WTT\)"\)/);
   assert.match(comp, /addOption\("WS", "Women's Singles \(WTT\)"\)/);
   const index = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
-  assert.match(index, /picks\.js\?v=tabletennis-20261226/);
+  assert.match(index, /picks\.js\?v=valuefix-20270101/);
   assert.match(index, /competition\.js\?v=tabletennis-20261226/);
   const server = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
   assert.match(server, /sport === "tabletennis"\) picks = await getTableTennisTopPicks/);

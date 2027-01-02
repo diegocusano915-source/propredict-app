@@ -277,7 +277,7 @@ test("UI wiring: MLB sections, player props label, no fake $, asset version", ()
   assert.match(picksJs, /Player Props/);
   assert.doesNotMatch(picksJs, /Your stake|Potential Return/);
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
-  assert.match(html, /picks\.js\?v=[a-z]+-20261226/);
+  assert.match(html, /picks\.js\?v=valuefix-20270101/);
   assert.match(html, /<option value="mlb">MLB<\/option>/);
   const server = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
   assert.match(server, /sport === "mlb"\) picks = await getMLBTopPicks/);
