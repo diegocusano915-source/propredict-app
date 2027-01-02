@@ -60,6 +60,7 @@ const { footballData } = require("./services/footballDataClient");
 const { computeForm, injuriesUnavailable, computeH2H, normalizeScores, normalizeStandings, normalizeScorers, FREE_TOOL_COMPETITIONS } = require("./services/freeTools");
 const { persistentCache } = require("./services/persistentCache");
 const { unavailable: otherUnavailable, summarizeNba, summarizeTennis, summarizeUfc, F1_UNAVAILABLE } = require("./services/otherSportsTools");
+const { generateSportyBetCode } = require("./services/sportybetCode");
 const { getBasketballTopPicks } = require("./engines/basketballEngine");
 const { getNFLTopPicks } = require("./engines/nflEngine");
 const { getNHLTopPicks } = require("./engines/nhlEngine");
@@ -371,6 +372,7 @@ const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10 });
 const paymentLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30 });
 const triggerLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10 });
 const referralLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20 });
+const codeGenLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, message: "Too many code requests, try again later" });
 
 function authenticateToken(req, res, next) {
   if (!JWT_SECRET) return res.status(503).json({ error: "Auth not configured" });
@@ -757,6 +759,18 @@ app.get("/api/free-tools/other/:sport", async (req, res) => {
     if (!out) return res.json(otherUnavailable(sport, conf[2]));
     res.json(out);
   } catch (e) { res.json(otherUnavailable(sport, "Unavailable right now — nothing invented in its place.")); }
+});
+
+/* SportyBet code generation PROOF: terms-gated, verified legs only.
+   Off (available:false, no code) until provider key + owner terms
+   acknowledgement are set in env. Other bookmakers: not proven yet,
+   honestly unavailable — copy-slip remains the fallback. */
+app.post("/api/slip-builder/generate-code", codeGenLimiter, async (req, res) => {
+  const bookmaker = String((req.body || {}).bookmaker || "").toLowerCase();
+  if (bookmaker !== "sportybet")
+    return res.json({ available: false, error: "Code generation is only in proof for SportyBet. Copy the slip and build it on your bookmaker." });
+  try { res.json(await generateSportyBetCode((req.body || {}).legs)); }
+  catch { res.json({ available: false, error: "Code generation unavailable right now — copy the slip instead." }); }
 });
 
 /* Admin-only data diagnostics: queue/cache health, NO secrets,

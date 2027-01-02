@@ -56,11 +56,12 @@ test("warnings: Goka cap/minimum only where known", () => {
   assert.deepStrictEqual(warnings(BOOKMAKERS[0], { totalOdds: 1200 }, 50), []);
 });
 
-test("page wiring: tabs, disabled fake-code button, asset version", () => {
+test("page wiring: tabs, generate flow, asset version", () => {
   const html = fs.readFileSync(path.join(__dirname, "../public/free-tools.html"), "utf8");
   for (const id of ["sportybet", "1xbet", "footballcom", "bet9ja", "goka"])
     assert.ok(html.includes(`data-slip-book="${id}"`), id);
-  assert.ok(html.includes("Generate code — unavailable (no official API)"));
-  assert.ok(html.includes("/js/slip-builder.js?v=freetools-v4-20270101"));
+  assert.ok(html.includes('id="ftSlipGenerate"'));
+  assert.ok(html.includes('id="ftGenBox"'));
+  assert.ok(html.includes("/js/slip-builder.js?v=freetools-v5-20270101"));
   assert.ok(html.includes('id="ftSlipCopy"'));
 });

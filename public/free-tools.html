@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Free Sports Tools — Football, NBA, Tennis, UFC &amp; Odds Calculators | ProPredict</title>
 <meta name="description" content="Free football form, head-to-head, scores, league tables and top scorers from real data, plus honest injuries availability. No invented team news — unavailable stays unavailable. Then one tap into ProPredict predictions.">
-<link rel="stylesheet" href="/free-tools.css?v=freetools-v4-20270101">
+<link rel="stylesheet" href="/free-tools.css?v=freetools-v5-20270101">
 </head>
 <body><div class="ft-bg"></div><div class="ft-grid"></div>
 <main class="ft-wrap">
@@ -91,8 +91,8 @@
   <p class="ft-muted">Exact maths only — a calculator result is not a prediction and never a promise. 18+ · Play responsibly.</p>
 </section>
 
-<h2 id="slip-builder">🎟️ Copy-slip builder</h2>
-<p class="ft-lede">Real model picks, ticked into a slip you copy and build yourself on your bookmaker. This does <b>not</b> generate a booking code — no bookmaker here offers an official public code API, so any code we showed would be fake. Odds are labelled bookmaker vs model-fair and move live; recheck every leg before staking.</p>
+<h2 id="slip-builder">🎟️ Slip &amp; code builder</h2>
+<p class="ft-lede">Real model picks: tick your legs, then <b>Copy slip</b> or <b>Generate code</b> (SportyBet proof). A code is shown only if every leg verifies on SportyBet — no bookmaker here offers an official public code API, so generation stays gated until the owner switches it on, and a code we cannot verify is never shown. Odds are labelled bookmaker vs model-fair and move live; recheck every leg before staking.</p>
 <div class="ft-tabs" role="tablist" aria-label="Bookmaker">
   <button class="ft-tab on" data-slip-book="sportybet" role="tab">SportyBet</button>
   <button class="ft-tab" data-slip-book="1xbet" role="tab">1xBet</button>
@@ -116,16 +116,17 @@
   <div id="ftSlipOut" class="ft-calc-out" style="margin-top:16px" aria-live="polite"></div>
   <div class="ft-cta ft-left">
     <button id="ftSlipCopy" class="ft-btn ft-primary" style="border:0;cursor:pointer">📋 Copy slip</button>
-    <button class="ft-btn ft-ghost" disabled title="No official public booking-code API">🎟️ Generate code — unavailable (no official API)</button>
+    <button id="ftSlipGenerate" class="ft-btn ft-ghost" style="cursor:pointer">🎟️ Generate code</button>
   </div>
+  <div id="ftGenBox" aria-live="polite"></div>
   <p class="ft-muted">You place the bet yourself — ProPredict never stakes for you. 18+ · Play responsibly · No sure wins.</p>
 </section>
 
 <p class="ft-note">Football source: football-data.org, cached. Injuries: unavailable on the current free data plan — never invented, never scraped.<br>
 18+ · Play responsibly. Analysis to help you decide, never a promise.</p>
 </main>
-<script src="/js/free-tools.js?v=freetools-v4-20270101"></script>
-<script src="/js/calculators.js?v=freetools-v4-20270101"></script>
-<script src="/js/other-tools.js?v=freetools-v4-20270101"></script>
-<script src="/js/slip-builder.js?v=freetools-v4-20270101"></script>
+<script src="/js/free-tools.js?v=freetools-v5-20270101"></script>
+<script src="/js/calculators.js?v=freetools-v5-20270101"></script>
+<script src="/js/other-tools.js?v=freetools-v5-20270101"></script>
+<script src="/js/slip-builder.js?v=freetools-v5-20270101"></script>
 </body></html>
