@@ -61,3 +61,7 @@ body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-se
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ft-word{opacity:1;transform:none;filter:none}}
 
 .ft-tablewrap{overflow-x:auto}.ft-table{width:100%;border-collapse:collapse;min-width:560px}.ft-table th,.ft-table td{padding:10px;border-bottom:1px solid rgba(255,255,255,.08);text-align:right}.ft-table th:nth-child(2),.ft-table td:nth-child(2){text-align:left}.ft-table th{color:#94a3b8;font-size:12px;text-transform:uppercase}
+
+.ft-calc{display:grid;gap:14px}.ft-calc label{color:#94a3b8;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.ft-calc input{display:block;width:100%;margin-top:8px;padding:14px 16px;border-radius:16px;border:1px solid rgba(255,255,255,.2);background:#06231a;color:var(--ink);font-size:16px;font-weight:700}
+.ft-calc-out{font-size:17px;line-height:1.7;color:#d1fae5}.ft-calc-out b{color:#6ee7b7}
