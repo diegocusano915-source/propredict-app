@@ -316,7 +316,7 @@ window.ppGenerateTwoOdds = async function ppGenerateTwoOdds() {
     window.ppSlip = window.normalizePicks(data.selections);
     renderSlip();
     if (note) note.textContent =
-      `~2 odds slip: combined ${Number(data.combinedOdds).toFixed(2)} · model probability ${data.combinedProbability}% · odds: ${data.oddsSource}. ${data.note || ''}`;
+      `${data.exact === false ? 'Closest safe slip' : '~2 odds slip'}: combined ${Number(data.combinedOdds).toFixed(2)} actual odds · model probability ${data.combinedProbability}% · odds: ${data.oddsSource}. ${data.note || ''}`;
   } catch (e) {
     if (note) note.textContent = 'Could not generate right now. Try again.';
   } finally {

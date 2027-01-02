@@ -291,7 +291,9 @@ test("2-odds: golf safe legs only, honest combined probability", () => {
     if (Array.isArray(a[g])) merged[g] = [...a[g], ...(b[g] || [])];
   const slip = generateTwoOdds(merged);
   if (slip.selections.length) {
-    assert.ok(slip.combinedOdds >= 1.85 && slip.combinedOdds <= 2.15);
+    assert.ok(slip.exact
+      ? slip.combinedOdds >= 1.85 && slip.combinedOdds <= 2.15
+      : /Closest safe slip/.test(slip.note)); // labelled actual odds, never faked
     const honest = slip.selections.reduce(
       (x, s) => x * s.probability / 100, 1) * 100;
     assert.ok(Math.abs(slip.combinedProbability - honest) < 0.2);

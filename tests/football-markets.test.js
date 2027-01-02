@@ -44,7 +44,7 @@ test("picks carry real match date and competition", () => {
 
 function safePick(matchId, prob, odds, extra = {}) {
   return { matchId, homeTeam: "H" + matchId, awayTeam: "A" + matchId,
-    matchDate: "2026-12-27T17:30:00Z", market: "Over 1.5 Goals",
+    matchDate: new Date(Date.now() + 2*24*3600*1000).toISOString(), market: "Over 1.5 Goals",
     marketKey: "over_1.5", adjustedProbability: String(prob),
     odds, oddsSource: "model-fair", sampleSize: 24, ...extra };
 }
@@ -97,4 +97,27 @@ test("UI: no fake $ stake/return, date+times, expandable markets, 2-odds", () =>
   assert.ok(server.includes("/api/accumulator/two-odds"));
   const odds = fs.readFileSync(path.join(__dirname, "..", "engines", "footballOddsEngine.js"), "utf8");
   assert.ok(odds.includes("football-bookmaker-odds-"), "odds API cached for freemium");
+});
+
+test("2-odds: closest safe slip labelled when ~2.00 unreachable", () => {
+  const slip = generateTwoOdds({ totals: [safePick(1, 88, 1.12), safePick(2, 86, 1.15), safePick(3, 84, 1.18)] }, { windowDays: 7 });
+  assert.ok(slip.selections.length >= 2, "legs added, not empty");
+  assert.strictEqual(slip.exact, false);
+  assert.ok(slip.combinedOdds < 1.85, slip.combinedOdds);
+  assert.match(slip.note, /Closest safe slip/);
+  assert.match(slip.note, /actual combined odds/);
+});
+
+test("2-odds: upcoming window excludes past and far fixtures", () => {
+  const past = safePick(1, 78, 1.28, { matchDate: new Date(Date.now() - 86400000).toISOString() });
+  const far = safePick(2, 74, 1.35, { matchDate: new Date(Date.now() + 20*86400000).toISOString() });
+  const slip = generateTwoOdds({ totals: [past, far] }, { windowDays: 7 });
+  assert.strictEqual(slip.selections.length, 0);
+});
+
+test("2-odds: diverse pool reaches ~2 despite many short safe legs", () => {
+  const shorts = Array.from({length: 45}, (_, i) => safePick(100 + i, 90, 1.08));
+  const slip = generateTwoOdds({ totals: [...shorts, safePick(1, 70, 1.43), safePick(2, 68, 1.45)] }, { windowDays: 7 });
+  assert.strictEqual(slip.exact, true);
+  assert.ok(slip.combinedOdds >= 1.85 && slip.combinedOdds <= 2.15, slip.combinedOdds);
 });
