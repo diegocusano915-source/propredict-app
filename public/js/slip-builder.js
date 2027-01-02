@@ -32,7 +32,8 @@
         matchId: p.matchId || `${p.homeTeam}|${p.awayTeam}|${p.matchDate || ""}`,
         homeTeam: p.homeTeam, awayTeam: p.awayTeam,
         matchDate: p.matchDate || "", competition: p.competition || "",
-        market: p.market || "1X2", probability: prob / 100,
+        market: p.market || "1X2", marketKey: p.marketKey || "",
+        probability: prob / 100,
         odds: odds > 1 ? odds : null,
         oddsSource: p.oddsSource === "bookmaker" ? "bookmaker" : "model-fair",
       });
@@ -169,6 +170,54 @@ if (typeof document !== "undefined" && typeof window !== "undefined" && window.P
       }
       setTimeout(() => { $("ftSlipCopy").textContent = "📋 Copy slip"; }, 3000);
     });
+    /* Generate-code flow (SportyBet proof): select picks -> Generate
+       -> choose bookmaker -> loading -> copy code. A code is shown
+       ONLY if the server returns a load-back-verified one; gated or
+       failed = honest message + copy-slip fallback. Never fake. */
+    const genBtn = $("ftSlipGenerate"), genBox = $("ftGenBox");
+    if (genBtn && genBox) {
+      genBtn.addEventListener("click", () => {
+        const legs = selected();
+        if (!legs.length) { genBox.innerHTML = `<p class="ft-muted">Tick at least one leg first.</p>`; return; }
+        genBox.innerHTML = `<p class="ft-muted"><b>Generate code for:</b></p><div class="ft-tabs">` +
+          S.BOOKMAKERS.map((b) => b.id === "sportybet"
+            ? `<button class="ft-tab" data-gen-book="${b.id}">🎟️ ${b.name}</button>`
+            : `<button class="ft-tab" disabled title="Not in proof yet">${b.name} — soon</button>`).join("") +
+          `</div><p class="ft-muted">SportyBet is the proof bookmaker. A code appears only if every leg verifies there — otherwise you copy the slip instead. No fake codes.</p>`;
+        genBox.querySelector("[data-gen-book]").addEventListener("click", async () => {
+          genBox.innerHTML = `<p class="ft-muted" aria-live="polite">⏳ Generating your SportyBet code — verifying every leg…</p>`;
+          let data = null;
+          try {
+            const res = await fetch("/api/slip-builder/generate-code", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ bookmaker: "sportybet", legs: selected() }),
+            });
+            data = await res.json();
+          } catch { /* handled below */ }
+          if (data && data.available && data.code) {
+            genBox.innerHTML =
+              `<p class="ft-muted">✅ Verified on SportyBet — ${esc(data.legs)} legs${data.totalOdds ? ` · total odds ${esc(data.totalOdds)}` : ""}. Paste this code on SportyBet (NG) to load your games:</p>` +
+              `<div class="ft-calc-out" style="font-size:28px;letter-spacing:3px;text-align:center"><b>${esc(data.code)}</b></div>` +
+              `<div class="ft-cta ft-left"><button id="ftGenCopy" class="ft-btn ft-primary" style="border:0;cursor:pointer">📋 Copy code</button>` +
+              `<a class="ft-btn ft-ghost" href="${esc(data.shareUrl)}" target="_blank" rel="noopener">Open on SportyBet</a></div>` +
+              `<p class="ft-muted">Odds reload live on SportyBet — recheck every leg before staking. You place the bet yourself. 18+</p>`;
+            $("ftGenCopy").addEventListener("click", async () => {
+              try { await navigator.clipboard.writeText(data.code); }
+              catch {
+                const ta = document.createElement("textarea");
+                ta.value = data.code; document.body.appendChild(ta); ta.select();
+                document.execCommand("copy"); ta.remove();
+              }
+              $("ftGenCopy").textContent = "✅ Code copied";
+            });
+          } else {
+            const fails = data && Array.isArray(data.failures) && data.failures.length
+              ? `<br>${data.failures.map(esc).join("<br>")}` : "";
+            genBox.innerHTML = `<p class="ft-muted">⚠️ ${esc((data && data.error) || "Code generation unavailable right now.")}${fails}<br>Use <b>Copy slip</b> above and build these legs on SportyBet — Book Bet there gives your code.</p>`;
+          }
+        });
+      });
+    }
     load();
   })();
 }
